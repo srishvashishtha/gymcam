@@ -76,7 +76,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 <div id="saved" class="hide"><h2>My workouts · tap to play</h2><div id="savedList"></div></div>
 <h2>Add a video</h2>
 <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a YouTube link">
-<input id="name" type="text" autocomplete="off" placeholder="Name it, e.g. Leg day">
+<input id="name" type="text" autocomplete="off" placeholder="Name (fills in from the video title)">
 <div class="row"><button id="save">Save to my workouts</button><button id="go">Play now</button></div>
 <div id="recent" class="hide"><h2>Recent</h2><div id="recentList"></div></div>
 </section>
@@ -171,15 +171,35 @@ function showRecent(){
 const r=store.get('recent',[]).filter(u=>!saved.some(s=>s.url===u));
 $('recent').classList.toggle('hide',!r.length);
 const box=$('recentList');box.textContent='';
-r.forEach(u=>{const b=document.createElement('button');b.textContent=u;b.onclick=()=>{$('url').value=u};box.append(b)});
+r.forEach(u=>{const b=document.createElement('button');b.textContent=u;b.onclick=()=>{$('url').value=u;autoTitle()};box.append(b)});
 }
-function saveWorkout(){
+let autoName='',titleT;
+async function fetchTitle(u){
+for(const base of['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){
+try{const r=await fetch(base+encodeURIComponent(u));if(r.ok){const j=await r.json();if(j&&j.title)return String(j.title).replace(/\s+/g,' ').trim()}}catch{}
+}
+return '';
+}
+function autoTitle(){
+clearTimeout(titleT);
+titleT=setTimeout(async()=>{
+const u=$('url').value.trim();
+if(!parse(u))return;
+const t=await fetchTitle(u);
+const nm=$('name').value.trim();
+if(t&&$('url').value.trim()===u&&(!nm||$('name').value===autoName)){$('name').value=t;autoName=t}
+},400);
+}
+async function saveWorkout(){
 const u=$('url').value.trim();
 if(!parse(u)){toast('Paste a YouTube link first');return}
 if(saved.some(s=>s.url===u)){toast('Already in your workouts');return}
-const nm=$('name').value.trim()||('Workout '+(saved.length+1));
+let nm=$('name').value.trim();
+if(!nm){$('save').textContent='Getting title…';nm=await fetchTitle(u);$('save').textContent='Save to my workouts'}
+nm=nm||('Workout '+(saved.length+1));
+if(saved.some(s=>s.url===u))return;
 saved.push({name:nm,url:u});store.set('saved',saved);
-$('url').value='';$('name').value='';
+$('url').value='';$('name').value='';autoName='';
 renderSaved();showRecent();toast('Saved “'+nm+'”');
 }
 async function startCam(){
@@ -287,6 +307,7 @@ addEventListener('beforeunload',e=>{if(clips.some(c=>!c.saved)){e.preventDefault
 $('go').onclick=()=>load($('url').value.trim());
 $('save').onclick=saveWorkout;
 $('url').addEventListener('keydown',e=>{if(e.key==='Enter')load($('url').value.trim())});
+$('url').addEventListener('input',autoTitle);
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')saveWorkout()});
 $('rec').onclick=()=>{rec&&rec.state==='recording'?stopRec():startRec()};
 $('cam').onclick=()=>{stream?stopCam():(startCam(),lockScreen())};
