@@ -160,6 +160,24 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .rec .act button{width:44px;height:44px;min-height:44px;padding:0;background:#363636;display:grid;place-items:center}
 .rec .act button svg{width:20px;height:20px}
 .rec .act button.save{background:#f1f1f1;color:#0f0f0f}
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#selBtn{min-height:36px;font-size:14px;padding:0 16px;font-weight:600}
+.dayhd{display:flex;align-items:center;gap:8px;margin:26px 2px 10px}
+.dayhd h2{font-size:19px;line-height:1.2}
+.dayhd small{white-space:normal}
+.dayhd button{flex:none;min-height:36px;font-size:13px;padding:0 12px;background:var(--panel2)}
+.rec.pick{cursor:pointer}
+.rec .chk{width:26px;height:26px;border-radius:50%;border:2px solid #777;flex:none;display:grid;place-items:center;margin:0 4px}
+.rec .chk svg{width:15px;height:15px;stroke-width:3;color:#fff;opacity:0}
+.rec.on{box-shadow:inset 0 0 0 2px #0a84ff}
+.rec.on .chk{background:#0a84ff;border-color:#0a84ff}
+.rec.on .chk svg{opacity:1}
+#selBar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;align-items:center;gap:8px;background:#151515f2;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#selBar span{flex:1;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#selBar button{min-height:44px;font-size:14px;padding:0 14px;flex:none}
+#selAll{background:none;color:var(--ink);padding:0 6px!important}
+#selDl{background:#f1f1f1;color:#0f0f0f;font-weight:600}
+#selDel{color:#ff8a80}
 .sure{background:#4a2020!important;color:#ffb3ad!important;width:auto!important;padding:0 12px!important;font-size:13px}
 #player{position:fixed;inset:0;background:#000;z-index:26;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #player video{flex:1;width:100%;min-height:0;object-fit:contain;background:#000}
@@ -237,7 +255,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 
 <!-- RECORDINGS TAB -->
 <section id="lib" class="hide">
-<h1>Recordings</h1>
+<div class="lhead"><h1>Recordings</h1><button id="selBtn" class="hide">Select</button></div>
 <p class="sub" id="libUse">Clips from each gym session.</p>
 <p class="note">Each time you open a workout is one session. Clips stay here until you delete them. Download the ones you want to keep: your phone can clear this space if it runs low on storage.</p>
 <button id="clearSaved" class="hide">Free up space: delete clips already downloaded</button>
@@ -247,6 +265,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 <button id="tabHome" role="tab" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg>Workouts</button>
 <button id="tabLib" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Recordings<b id="libBadge" class="badge hide"></b></button>
 </nav>
+<div id="selBar" class="hide"><button id="selAll">Select all</button><span id="selCount">Tap clips to select</span><button id="selDl" disabled>Download</button><button id="selDel" disabled>Delete</button></div>
 <div id="player" class="hide"><video id="pvid" controls playsinline></video><div class="pbar"><button id="pSave" class="primary">Download</button><button id="pClose">Close</button></div></div>
 
 <div id="clipSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cTitle">
@@ -326,7 +345,7 @@ toast(recs.length>1?recs.length+' clips deleted':'Clip deleted');
 }
 /* A button that asks once before acting */
 function twoTap(b,html,sureText,fn){
-b.innerHTML=html;let t;
+b.classList.remove('sure');b.innerHTML=html;let t;
 b.onclick=async()=>{
 if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent=sureText;t=setTimeout(()=>{b.classList.remove('sure');b.innerHTML=html},3500);return}
 clearTimeout(t);await fn();
@@ -334,50 +353,112 @@ clearTimeout(t);await fn();
 }
 /* One session = one visit to the workout screen. Older clips are grouped by day and workout. */
 function sessKey(r){return r.session||('d'+dayKey(r.created)+'|'+(r.workout||''))}
+function total(recs){return recs.reduce((t,r)=>t+(r.size||r.blob.size),0)}
+const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+/* Select mode: pick clips, then download or delete them together */
+let selMode=false;const sel=new Set();
+function selRecs(){return libRecs.filter(r=>sel.has(r.id))}
+function setSelMode(on){
+selMode=on;sel.clear();
+$('selBtn').textContent=on?'Done':'Select';
+$('selBar').classList.toggle('hide',!on);$('tabs').classList.toggle('hide',on);
+renderLib();
+}
+function selUI(){
+const recs=selRecs(),n=recs.length,todo=recs.filter(r=>!r.saved).length;
+$('selCount').textContent=n?n+' selected':'Tap clips';
+$('selDl').disabled=!n;$('selDel').disabled=!n;
+$('selAll').textContent=n&&n===libRecs.length?'Unselect all':'Select all';
+twoTap($('selDel'),'Delete',todo?todo+' not downloaded. Delete '+n+'?':'Delete '+n+'?',async()=>{await delRecs(recs);setSelMode(false)});
+}
+function toggleSel(ids,on){ids.forEach(id=>on?sel.add(id):sel.delete(id));renderLib()}
 function renderLib(){
 const box=$('libList');box.textContent='';
-$('clearSaved').classList.toggle('hide',!libRecs.some(r=>r.saved));
+if(!libRecs.length&&selMode){selMode=false;sel.clear();$('selBtn').textContent='Select';$('selBar').classList.add('hide');$('tabs').classList.remove('hide')}
+$('selBtn').classList.toggle('hide',!libRecs.length);
+$('clearSaved').classList.toggle('hide',selMode||!libRecs.some(r=>r.saved));
 if(!libRecs.length){const p=document.createElement('p');p.className='empty';p.textContent='No recordings yet. Open a workout and tap the red button to record.';box.append(p);return}
-const groups=new Map();
-for(const r of libRecs){const k=sessKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
-for(const recs of groups.values()){
+for(const id of[...sel])if(!libRecs.some(r=>r.id===id))sel.delete(id);
+/* date → session → clips (newest date and session first) */
+const days=new Map();
+for(const r of libRecs){
+const d=dayKey(r.created);if(!days.has(d))days.set(d,new Map());
+const g=days.get(d),k=sessKey(r);if(!g.has(k))g.set(k,[]);g.get(k).push(r);
+}
+for(const sessions of days.values()){
+const dayRecs=[].concat(...sessions.values());
+const dh=document.createElement('div');dh.className='dayhd';
+const dm=document.createElement('span');dm.className='meta';
+const h=document.createElement('h2');h.textContent=dayLabel(dayRecs[0].created);
+const ds=document.createElement('small');ds.textContent=sessions.size+' session'+(sessions.size>1?'s':'')+' · '+dayRecs.length+' clip'+(dayRecs.length>1?'s':'')+' · '+mb(total(dayRecs));
+dm.append(h,ds);dh.append(dm);
+if(selMode){
+const all=dayRecs.every(r=>sel.has(r.id));
+const b=document.createElement('button');b.textContent=all?'Unselect day':'Select day';
+b.onclick=()=>toggleSel(dayRecs.map(r=>r.id),!all);dh.append(b);
+}
+box.append(dh);
+for(const recs of sessions.values()){
 recs.sort((a,b)=>a.created-b.created);
-const first=recs[0],todo=recs.filter(r=>!r.saved),size=recs.reduce((t,r)=>t+(r.size||r.blob.size),0);
+const first=recs[0],todo=recs.filter(r=>!r.saved);
 const names=[...new Set(recs.map(r=>r.workout).filter(Boolean))];
 const card=document.createElement('div');card.className='sess';
 const hd=document.createElement('div');hd.className='shd';
 const m=document.createElement('span');m.className='meta';
-const b=document.createElement('b');b.textContent=dayLabel(first.created)+' · '+timeStr(first.created);
-const sm=document.createElement('small');sm.textContent=(names.join(', ')||'Workout')+' · '+recs.length+' clip'+(recs.length>1?'s':'')+' · '+mb(size);
+const b=document.createElement('b');b.textContent=timeStr(first.created)+' · '+(names.join(', ')||'Workout');
+const sm=document.createElement('small');sm.textContent=recs.length+' clip'+(recs.length>1?'s':'')+' · '+mb(total(recs));
 m.append(b,sm);hd.append(m);
 if(recs.length>1){
 const act=document.createElement('span');act.className='sact';
+if(selMode){
+const all=recs.every(r=>sel.has(r.id));
+const sb=document.createElement('button');sb.textContent=all?'Unselect':'Select session';sb.onclick=()=>toggleSel(recs.map(r=>r.id),!all);act.append(sb);
+}else{
 const dl=document.createElement('button');dl.textContent=todo.length&&todo.length<recs.length?'Download rest':'Download all';dl.onclick=()=>saveRecs(todo.length?todo:recs);
 const del=document.createElement('button');twoTap(del,'Delete all',todo.length?'Not all downloaded. Delete '+recs.length+'?':'Delete '+recs.length+'?',()=>delRecs(recs));
-act.append(dl,del);hd.append(act);
+act.append(dl,del);
+}
+hd.append(act);
 }
 card.append(hd);
 recs.forEach((r,i)=>{
 const row=document.createElement('div');row.className='rec';
-const pt=document.createElement('button');pt.className='pt';pt.innerHTML=ICON.play;pt.setAttribute('aria-label','Play clip '+(i+1));pt.onclick=()=>openPlayer(r);
+const pt=document.createElement('button');pt.className='pt';pt.innerHTML=ICON.play;pt.setAttribute('aria-label','Play clip '+(i+1));
 const rm=document.createElement('span');rm.className='meta';
 const rb=document.createElement('b');rb.textContent='Clip '+(i+1)+' · '+timeStr(r.created);
 const rs=document.createElement('small');rs.textContent=dur(r.secs||0)+' · '+mb(r.size||r.blob.size)+(names.length>1&&r.workout?' · '+r.workout:'')+(r.saved?' · Downloaded':'');if(r.saved)rs.className='ok';
 rm.append(rb,rs);
+if(selMode){
+const on=sel.has(r.id);
+row.classList.add('pick');row.classList.toggle('on',on);
+row.setAttribute('role','checkbox');row.setAttribute('aria-checked',String(on));row.tabIndex=0;
+row.setAttribute('aria-label','Clip '+(i+1)+', '+timeStr(r.created));
+const chk=document.createElement('span');chk.className='chk';chk.innerHTML=CHECK;
+pt.tabIndex=-1;
+row.onclick=()=>toggleSel([r.id],!on);
+row.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();toggleSel([r.id],!on)}};
+row.append(chk,pt,rm);
+}else{
+pt.onclick=()=>openPlayer(r);
 const act=document.createElement('span');act.className='act';
 const dl=document.createElement('button');dl.innerHTML=ICON.dl;dl.setAttribute('aria-label',(r.saved?'Download again: clip ':'Download clip ')+(i+1));if(!r.saved)dl.className='save';dl.onclick=()=>saveRecs([r]);
 const del=document.createElement('button');del.setAttribute('aria-label','Delete clip '+(i+1));twoTap(del,ICON.trash,r.saved?'Delete?':'Not downloaded. Delete?',()=>delRecs([r]));
 act.append(dl,del);
-row.append(pt,rm,act);card.append(row);
+row.append(pt,rm,act);
+}
+card.append(row);
 });
 box.append(card);
 }
+}
+if(selMode)selUI();
 }
 async function showUsage(){
 try{const e=await navigator.storage.estimate();$('libUse').textContent='Clips from each gym session · using '+mb(e.usage||0)+' on this device'}catch{}
 }
 /* Tabs */
 function showTab(t){
+if(selMode&&t!=='lib')setSelMode(false);
 $('home').classList.toggle('hide',t!=='home');$('add').classList.toggle('hide',t!=='home');
 $('lib').classList.toggle('hide',t!=='lib');
 $('tabHome').setAttribute('aria-selected',String(t==='home'));$('tabLib').setAttribute('aria-selected',String(t==='lib'));
@@ -838,6 +919,9 @@ $('pv').addEventListener('loadedmetadata',fitPreview);
 $('pv').addEventListener('resize',fitPreview);
 $('tabHome').onclick=()=>showTab('home');
 $('tabLib').onclick=()=>showTab('lib');
+$('selBtn').onclick=()=>setSelMode(!selMode);
+$('selAll').onclick=()=>toggleSel(libRecs.map(r=>r.id),!(sel.size&&sel.size===libRecs.length));
+$('selDl').onclick=async()=>{const recs=selRecs();if(!recs.length)return;await saveRecs(recs);if(recs.every(r=>r.saved)){toast(recs.length+' clip'+(recs.length>1?'s':'')+' downloaded');setSelMode(false)}};
 $('pClose').onclick=()=>{if(history.state&&history.state.v==='player')history.back();else hidePlayer()};
 $('pSave').onclick=()=>{if(playRec)saveRecs([playRec])};
 $('clearSaved').onclick=async()=>{const b=$('clearSaved');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete '+libRecs.filter(r=>r.saved).length+' downloaded clips';setTimeout(()=>{delete b.dataset.sure;b.textContent='Free up space: delete clips already downloaded'},4000);return}
