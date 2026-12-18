@@ -323,7 +323,7 @@ async function openWorkout(u,push){
 const p=parse(u);
 if(!p){toast('That doesn’t look like a YouTube link');return}
 curUrl=u;cur=saved.findIndex(s=>s.url===u);
-$('yt').src=embed(p);
+setVideo(embed(p));
 $('home').classList.add('hide');$('add').classList.add('hide');$('workout').classList.remove('hide');
 scrollTo(0,0);
 if(push)history.pushState({v:'workout'},'');
@@ -332,6 +332,8 @@ if(cur<0){const m=await fetchMeta(u);if(curUrl===u){$('wTitle').textContent=m.ti
 if(!stream)startCam();
 lockScreen();
 }
+/* A fresh iframe each time, so the video never adds its own back-button steps */
+function setVideo(src){const old=$('yt'),f=old.cloneNode(false);f.removeAttribute('src');if(src)f.src=src;old.replaceWith(f)}
 function headerUI(){
 $('wTitle').textContent=cur>=0?saved[cur].name:'Workout';
 $('wSub').textContent=cur>=0&&saved.length>1?(cur+1)+' of '+saved.length:(cur>=0?(saved[cur].author||''):'Not saved');
@@ -340,7 +342,7 @@ $('nextBtn').classList.toggle('hide',!(cur>=0&&saved.length>1));
 function goHome(){
 if(rec&&rec.state!=='inactive')stopRec();
 stopCam();
-$('yt').src='about:blank';
+setVideo('');
 clips.forEach(c=>URL.revokeObjectURL(c.url));clips=[];renderClips();
 $('workout').classList.add('hide');$('home').classList.remove('hide');$('add').classList.remove('hide');
 renderList();
@@ -497,7 +499,7 @@ $('url').addEventListener('input',onUrlInput);
 for(const id of['url','name'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')saveSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('sheet').classList.contains('open'))closeSheet();else if(!$('modal').classList.contains('hide'))closeModal()}});
 $('back').onclick=requestLeave;
-$('nextBtn').onclick=()=>{if(cur>=0&&saved.length>1){const nu=saved[(cur+1)%saved.length].url;curUrl=nu;cur=saved.findIndex(s=>s.url===nu);$('yt').src=embed(parse(nu));headerUI()}};
+$('nextBtn').onclick=()=>{if(cur>=0&&saved.length>1){const nu=saved[(cur+1)%saved.length].url;curUrl=nu;cur=saved.findIndex(s=>s.url===nu);setVideo(embed(parse(nu)));headerUI()}};
 $('camSlot').onclick=()=>{if(!stream){startCam();lockScreen()}else openBig()};
 $('closeBig').onclick=()=>{if(history.state&&history.state.v==='big')history.back();else closeBig()};
 $('hidePv').onclick=()=>{pvHidden=!pvHidden;store.set('peekHidden',pvHidden);tileUI();$('closeBig').click()};
