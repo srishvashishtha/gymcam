@@ -11,121 +11,188 @@
 <meta name="theme-color" content="#0f0f0f">
 <title>Gym Cam</title>
 <style>
-:root{--bg:#0f0f0f;--panel:#212121;--sheet:#1a1a1a;--line:#303030;--ink:#f1f1f1;--mute:#9a9a9a;--red:#ff3b30}
+:root{--bg:#0f0f0f;--panel:#1f1f1f;--panel2:#2a2a2a;--sheet:#181818;--line:#2e2e2e;--ink:#f1f1f1;--mute:#9a9a9a;--red:#ff3b30}
 *{box-sizing:border-box;margin:0;min-width:0}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
 button,input{font:inherit;color:inherit}
 button{background:var(--panel);border:0;border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .hide{display:none!important}
 .primary{background:#f1f1f1;color:#0f0f0f;font-weight:600}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-#home{padding:28px 18px 120px;max-width:560px;margin:0 auto}
-#home h1{font-size:30px;line-height:1.1;margin-bottom:6px}
-#home>p{color:var(--mute);margin-bottom:22px}
-#home h2{font-size:13px;color:var(--mute);font-weight:500;margin:0 0 8px}
-#empty{border:1px dashed var(--line);border-radius:14px;padding:28px 18px;text-align:center;color:var(--mute)}
-.item{display:flex;gap:8px;margin-bottom:8px}
-.item .play{flex:1;text-align:left;border-radius:14px;padding:12px 14px;overflow:hidden}
-.item .play b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .play small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .x{flex:none;width:64px;padding:0;border-radius:14px;color:var(--mute);font-size:13px}
-#add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:min(524px,calc(100% - 36px));min-height:52px;font-size:17px;z-index:5;box-shadow:0 6px 24px #000a}
-#scrim{position:fixed;inset:0;background:#000a;z-index:19}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--sheet);border-radius:20px 20px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));z-index:20;transform:translateY(110%);transition:transform .25s ease;visibility:hidden}
-#sheet.open{transform:none;visibility:visible}
-.grab{width:40px;height:5px;border-radius:3px;background:#444;margin:0 auto 12px}
-.shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-.shead h2{font-size:20px}
-#close{width:44px;padding:0;font-size:22px;line-height:1}
-#url,#name{display:block;width:100%;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;-webkit-user-select:text;user-select:text}
-#sheet .primary{width:100%;margin-top:4px}
-.link{display:block;width:100%;background:none;color:var(--mute);margin-top:6px}
+.iconbtn{width:44px;height:44px;padding:0;background:none;display:grid;place-items:center;flex:none}
+.iconbtn svg{width:24px;height:24px}
+.link{display:block;width:100%;background:none;color:var(--mute)}
 .danger{color:#ff8a80}
 .danger.sure{background:#4a2020;color:#ffb3ad}
-#player{display:flex;flex-direction:column;min-height:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Home */
+#home{padding:24px 16px 120px;max-width:600px;margin:0 auto}
+#home h1{font-size:32px;line-height:1.1;margin-bottom:4px}
+#home>p{color:var(--mute);margin-bottom:24px}
+#home h2{font-size:13px;color:var(--mute);font-weight:500;margin:0 0 10px}
+#empty{border:1px dashed var(--line);border-radius:16px;padding:32px 20px;text-align:center;color:var(--mute)}
+.row{display:flex;align-items:center;gap:4px;background:var(--panel);border-radius:16px;margin-bottom:10px;padding:8px 4px 8px 8px}
+.card{flex:1;display:flex;align-items:center;gap:12px;background:none;border-radius:12px;padding:0;text-align:left;min-height:64px}
+.th{width:112px;aspect-ratio:16/9;border-radius:10px;background:var(--panel2) center/cover no-repeat;flex:none}
+.meta{flex:1;overflow:hidden}
+.meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:15px;line-height:1.3}
+.meta small{display:block;color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .iconbtn{color:var(--mute)}
+#add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:min(568px,calc(100% - 32px));min-height:54px;font-size:17px;z-index:5;box-shadow:0 6px 24px #000c;display:flex;align-items:center;justify-content:center;gap:8px}
+#add svg{width:20px;height:20px;stroke-width:2.6}
+
+/* Drawer */
+#scrim{position:fixed;inset:0;background:#000b;z-index:19}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:600px;margin:0 auto;background:var(--sheet);border-radius:22px 22px 0 0;padding:8px 18px calc(20px + env(safe-area-inset-bottom));z-index:20;transform:translateY(110%);transition:transform .25s ease;visibility:hidden;touch-action:none}
+#sheet.open{transform:none;visibility:visible}
+#sheet.drag{transition:none}
+.grabzone{padding:4px 0 10px;cursor:grab}
+.grab{width:40px;height:5px;border-radius:3px;background:#444;margin:0 auto}
+.shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.shead h2{font-size:20px}
+#sClose{background:var(--panel);border-radius:50%;width:36px;height:36px;min-height:36px}
+#sClose svg{width:18px;height:18px}
+#url,#name{display:block;width:100%;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;-webkit-user-select:text;user-select:text;touch-action:auto}
+#prev{display:flex;gap:12px;align-items:center;margin:2px 0 12px}
+#prev .th{width:96px}
+#prev .meta b{font-size:14px}
+#save{width:100%;margin-top:4px}
+#go,#del{margin-top:6px}
+
+/* Workout */
+#workout{display:flex;flex-direction:column;min-height:100%;max-width:700px;margin:0 auto}
+.appbar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:2px;height:56px;padding:0 4px;background:var(--bg)}
+.ttl{flex:1;overflow:hidden;padding:0 4px}
+.ttl b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl small{display:block;color:var(--mute);font-size:12px}
+#nextBtn{background:none;padding:0 6px 0 12px;display:flex;align-items:center;gap:2px;color:var(--ink);font-weight:600;font-size:15px}
+#nextBtn svg{width:20px;height:20px}
 .yt{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.bar{display:flex;align-items:center;gap:8px;padding:12px;flex-wrap:wrap}
-#rec{width:56px;height:56px;padding:0;display:grid;place-items:center;flex:none}
-#rec i{width:22px;height:22px;border-radius:50%;background:#5a5a5a;transition:all .2s}
-#rec.on i{background:var(--red);border-radius:6px;width:18px;height:18px}
-#time{color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px;min-width:44px}
-.sp{flex:1}
-.bar button.sm{font-size:14px;padding:0 13px}
-#now{padding:0 14px 4px;font-size:14px;font-weight:600}
-#msg{color:var(--mute);font-size:13px;padding:0 14px 10px}
-#clips{padding:4px 12px 24px}
-#clips h2{font-size:13px;color:var(--mute);font-weight:500;margin:6px 2px 8px}
+#status{text-align:center;padding:16px 20px 4px;min-height:52px;color:var(--mute);font-size:14px}
+#status .clock{color:#fff;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:8px}
+#status .clock i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 24px 18px}
+.slot{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;padding:0;border-radius:12px;color:var(--mute);font-size:12px;min-height:0}
+.tile{width:60px;height:80px;border-radius:12px;background:var(--panel);display:grid;place-items:center;overflow:hidden;position:relative}
+.tile svg{width:24px;height:24px}
+#pv,#tileIcon{position:absolute;inset:0;width:100%;height:100%}
+#pv{object-fit:cover}
+#tileIcon{display:grid;place-items:center}
+#pv.mirror,#big video.mirror{transform:scaleX(-1)}
+.round{width:52px;height:52px;border-radius:50%;background:var(--panel);display:grid;place-items:center}
+.round svg{width:24px;height:24px}
+#rec{width:80px;height:80px;padding:0;border-radius:50%;background:none;border:4px solid #fff;display:grid;place-items:center}
+#rec i{width:62px;height:62px;border-radius:50%;background:var(--red);transition:all .2s}
+#rec.on i{width:30px;height:30px;border-radius:7px}
+#clips{padding:8px 16px 28px}
+.chead{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 10px}
+.chead h2{font-size:13px;color:var(--mute);font-weight:500}
+#saveAll{min-height:36px;font-size:14px}
 .clip{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:8px}
-.clip span{flex:1;font-size:14px}
+.clip span{flex:1;font-size:15px}
 .clip small{display:block;color:var(--mute);font-size:12px}
-.clip button{background:#333;font-size:14px}
+.clip button{background:var(--panel2);font-size:14px;min-height:40px}
 .clip button.save{background:#f1f1f1;color:#0f0f0f;font-weight:600}
-.clip .done{background:#2e4a33;color:#bfe8c5}
-#pv{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:96px;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#000;box-shadow:0 4px 18px #0009;z-index:5;transition:width .2s}
-#pv.big{width:min(62vw,300px)}
-#pv.mirror{transform:scaleX(-1)}
-#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:92vw;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}
+.clip .done{background:#22382a;color:#bfe8c5}
+#hint{color:var(--mute);font-size:13px;text-align:center;padding:0 24px 12px}
+
+/* Big preview + modal + toast */
+#big{position:fixed;inset:0;background:#000;z-index:25;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#big video{flex:1;width:100%;min-height:0;object-fit:contain}
+#big .bbar{display:flex;gap:10px;padding:12px 16px}
+#big .bbar button{flex:1}
+#modal{position:fixed;inset:0;background:#000b;z-index:30;display:grid;place-items:center;padding:24px}
+.mbox{background:var(--sheet);border-radius:20px;padding:22px 18px 12px;width:min(360px,100%);text-align:center}
+.mbox h3{font-size:18px;margin-bottom:6px}
+.mbox p{color:var(--mute);font-size:14px;margin-bottom:16px}
+.mbox .primary{width:100%;margin-bottom:4px}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:92vw;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
 @media (orientation:landscape) and (max-height:600px){
-#player{flex-direction:row;flex-wrap:wrap}
-.yt{width:auto;height:calc(100vh - 80px);aspect-ratio:16/9;max-width:100%}
-.bar{width:100%}
+#workout{max-width:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-rows:auto 1fr;align-content:start}
+.appbar{grid-column:1/-1}
+.yt{grid-row:2}
+.side{grid-row:2;overflow:auto}
 }
 </style>
 </head>
 <body>
+
+<!-- HOME -->
 <section id="home">
 <h1>Gym Cam</h1>
 <p>Pick a workout. The video plays and your camera records, all on one screen.</p>
 <h2>My workouts</h2>
-<div id="empty">No workouts yet. Tap “Add video” to save your first one.</div>
-<div id="savedList"></div>
+<div id="empty">No workouts yet.<br>Tap “Add video” to save your first one.</div>
+<div id="list"></div>
 </section>
-<button id="add" class="primary">+ Add video</button>
+<button id="add" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add video</button>
 
+<!-- DRAWER -->
 <div id="scrim" class="hide"></div>
-<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-<div class="grab"></div>
-<div class="shead"><h2 id="sheetTitle">Add a video</h2><button id="close" aria-label="Close">×</button></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+<div class="grabzone" id="grab"><div class="grab"></div></div>
+<div class="shead"><h2 id="sTitle">Add a video</h2><button id="sClose" class="iconbtn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a YouTube link">
+<div id="prev" class="hide"><div class="th" id="pThumb"></div><div class="meta"><b id="pTitle"></b><small id="pAuthor"></small></div></div>
 <input id="name" type="text" autocomplete="off" placeholder="Name (fills in from the video title)">
 <button id="save" class="primary">Save to my workouts</button>
 <button id="go" class="link">Play without saving</button>
 <button id="del" class="link danger hide">Remove from my workouts</button>
 </div>
 
-<section id="player" class="hide">
-<div class="yt"><iframe id="yt" title="Workout video" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-<div class="bar">
-<button id="rec" aria-label="Record"><i></i></button>
-<span id="time"></span>
-<span class="sp"></span>
-<button id="cam" class="sm">Camera on</button>
-<button id="peek" class="sm hide">Hide preview</button>
-<button id="flip" class="sm hide">Flip</button>
-<button id="next" class="sm hide">Next ›</button>
-<button id="back" class="sm">‹ Workouts</button>
+<!-- WORKOUT -->
+<section id="workout" class="hide">
+<div class="appbar">
+<button id="back" class="iconbtn" aria-label="Back to workouts"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div class="ttl"><b id="wTitle"></b><small id="wSub"></small></div>
+<button id="nextBtn" class="hide" aria-label="Next workout">Next<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
-<div id="now"></div>
-<div id="msg">Starting camera… then press play on the video.</div>
-<div id="clips" class="hide"><h2>This session’s clips. Save them before you close the page.</h2><div id="clipList"></div></div>
+<div class="yt"><iframe id="yt" title="Workout video" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+<div class="side">
+<div id="status">Starting camera…</div>
+<div class="controls">
+<button id="camSlot" class="slot" aria-label="Camera preview">
+<span class="tile" id="tile"><video id="pv" playsinline muted autoplay class="hide"></video><span id="tileIcon"></span></span>
+<span id="tileLbl">Camera</span>
+</button>
+<button id="rec" aria-label="Start recording" disabled><i></i></button>
+<button id="flip" class="slot" aria-label="Switch camera"><span class="round"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span><span>Flip</span></button>
+</div>
+<div id="hint">Press play on the video, then tap the red button at the start of each set.</div>
+<div id="clips" class="hide">
+<div class="chead"><h2 id="cCount">Clips</h2><button id="saveAll" class="hide">Save all</button></div>
+<div id="clipList"></div>
+</div>
+</div>
 </section>
-<video id="pv" class="hide" playsinline muted autoplay></video>
+
+<div id="big" class="hide"><video id="bigv" playsinline muted autoplay></video><div class="bbar"><button id="hidePv">Hide preview</button><button id="closeBig" class="primary">Done</button></div></div>
+<div id="modal" class="hide" role="alertdialog" aria-modal="true" aria-labelledby="mTitle"><div class="mbox"><h3 id="mTitle">Unsaved clips</h3><p id="mText"></p><button id="mSave" class="primary">Save all clips</button><button id="mLeave" class="link danger">Discard and leave</button><button id="mStay" class="link">Stay</button></div></div>
 <div id="toast" role="status"></div>
+
 <script>
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const ICON={
+cam:'<svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>',
+eyeOff:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.1 1.6M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.1-1.6"/><path d="M3 3l18 18"/></svg>',
+more:'<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+};
 let saved=store.get('saved',null);
 if(!Array.isArray(saved)){saved=[];store.set('saved',saved)}
-let cur=-1,editIdx=-1;
+let cur=-1,curUrl='',editIdx=-1;
 let stream=null,rec=null,chunks=[],t0=0,tick=null,wake=null,clips=[],n=0;
-let facing=store.get('facing','user');
+let facing=store.get('facing','user'),pvHidden=store.get('peekHidden',false);
 let toastT;
-function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
+function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2800)}
 
 /* ---------- YouTube ---------- */
 function parse(u){
@@ -145,6 +212,7 @@ if(v||list)return{v,list,t};
 }catch{}
 return null;
 }
+function thumb(u){const p=parse(u);return p&&p.v?'url("https://i.ytimg.com/vi/'+p.v+'/mqdefault.jpg")':''}
 function embed(p){
 const q=new URLSearchParams({playsinline:1,rel:0,modestbranding:1,fs:0,enablejsapi:1,origin:location.origin,widget_referrer:location.href});
 if(p.t)q.set('start',p.t);
@@ -152,134 +220,192 @@ let path='videoseries';
 if(p.v){path=p.v;if(p.list)q.set('list',p.list)}else q.set('list',p.list);
 return 'https://www.youtube.com/embed/'+path+'?'+q;
 }
-async function fetchTitle(u){
+const metaCache={};
+async function fetchMeta(u){
+if(metaCache[u])return metaCache[u];
 for(const base of['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){
-try{const r=await fetch(base+encodeURIComponent(u));if(r.ok){const j=await r.json();if(j&&j.title)return String(j.title).replace(/\s+/g,' ').trim()}}catch{}
+try{const r=await fetch(base+encodeURIComponent(u));if(r.ok){const j=await r.json();if(j&&j.title){const m={title:String(j.title).replace(/\s+/g,' ').trim(),author:j.author_name||''};metaCache[u]=m;return m}}}catch{}
 }
-return '';
+return {title:'',author:''};
 }
 
-/* ---------- Screens ---------- */
-function showHome(){
-$('player').classList.add('hide');$('home').classList.remove('hide');$('add').classList.remove('hide');
-$('pv').classList.add('hide');
-renderSaved();
-}
-function load(u){
-const p=parse(u);
-if(!p){toast('That doesn’t look like a YouTube link');return}
-$('yt').src=embed(p);
-cur=saved.findIndex(s=>s.url===u);
-$('home').classList.add('hide');$('add').classList.add('hide');$('player').classList.remove('hide');
-nowUI();
-if(stream)$('pv').classList.toggle('hide',store.get('peekHidden',false));
-else startCam();
-lockScreen();
-}
-function nowUI(){
-const has=cur>=0;
-$('now').textContent=has?saved[cur].name+(saved.length>1?' · '+(cur+1)+' of '+saved.length:''):'';
-$('now').classList.toggle('hide',!has);
-$('next').classList.toggle('hide',!(has&&saved.length>1));
-}
-function renderSaved(){
+/* ---------- Home ---------- */
+function renderList(){
 $('empty').classList.toggle('hide',saved.length>0);
-const box=$('savedList');box.textContent='';
+const box=$('list');box.textContent='';
 saved.forEach((s,i)=>{
-const row=document.createElement('div');row.className='item';
-const b=document.createElement('button');b.className='play';
-const t=document.createElement('b');t.textContent=s.name;
-const sm=document.createElement('small');sm.textContent=s.url;
-b.append(t,sm);b.onclick=()=>load(s.url);
-const e=document.createElement('button');e.className='x';e.textContent='Edit';e.setAttribute('aria-label','Edit '+s.name);
+const row=document.createElement('div');row.className='row';
+const c=document.createElement('button');c.className='card';
+const th=document.createElement('span');th.className='th';th.style.backgroundImage=thumb(s.url);
+const m=document.createElement('span');m.className='meta';
+const b=document.createElement('b');b.textContent=s.name;
+const sm=document.createElement('small');sm.textContent=s.author||'YouTube';
+m.append(b,sm);c.append(th,m);c.onclick=()=>openWorkout(s.url,true);
+const e=document.createElement('button');e.className='iconbtn';e.innerHTML=ICON.more;e.setAttribute('aria-label','Edit '+s.name);
 e.onclick=()=>openSheet(i);
-row.append(b,e);box.append(row);
+row.append(c,e);box.append(row);
 });
+}
+async function backfillAuthors(){
+let changed=false;
+for(const s of saved){if(!s.author){const m=await fetchMeta(s.url);if(m.author){s.author=m.author;changed=true}}}
+if(changed){store.set('saved',saved);if(!$('home').classList.contains('hide'))renderList()}
 }
 
 /* ---------- Drawer ---------- */
-let autoName='',titleT,delSure=false;
+let autoName='',metaT,delSure=false;
 function openSheet(i){
 editIdx=i;
 const editing=i>=0;
-$('sheetTitle').textContent=editing?'Edit workout':'Add a video';
+$('sTitle').textContent=editing?'Edit workout':'Add a video';
 $('url').value=editing?saved[i].url:'';
 $('name').value=editing?saved[i].name:'';
 $('save').textContent=editing?'Save changes':'Save to my workouts';
 $('go').classList.toggle('hide',editing);
 $('del').classList.toggle('hide',!editing);
-resetDel();autoName='';
+resetDel();autoName='';showPreview();
 $('scrim').classList.remove('hide');$('sheet').classList.add('open');
-(editing?$('name'):$('url')).focus();
+history.pushState({v:'sheet'},'');
+if(!editing)setTimeout(()=>$('url').focus(),50);
 }
-function closeSheet(){
-$('sheet').classList.remove('open');$('scrim').classList.add('hide');
-document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+function hideSheet(){
+$('sheet').classList.remove('open');$('sheet').style.transform='';$('scrim').classList.add('hide');
+if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
 }
+function closeSheet(){if(history.state&&history.state.v==='sheet')history.back();else hideSheet()}
 function resetDel(){delSure=false;$('del').classList.remove('sure');$('del').textContent='Remove from my workouts'}
-function autoTitle(){
-clearTimeout(titleT);
-titleT=setTimeout(async()=>{
-const u=$('url').value.trim();
-if(!parse(u))return;
-const t=await fetchTitle(u);
+async function showPreview(){
+const u=$('url').value.trim(),p=parse(u);
+if(!p){$('prev').classList.add('hide');return}
+$('pThumb').style.backgroundImage=thumb(u);
+$('pTitle').textContent='Loading…';$('pAuthor').textContent='';
+$('prev').classList.remove('hide');
+const m=await fetchMeta(u);
+if($('url').value.trim()!==u)return;
+$('pTitle').textContent=m.title||'YouTube video';$('pAuthor').textContent=m.author;
 const nm=$('name').value.trim();
-if(t&&$('url').value.trim()===u&&(!nm||$('name').value===autoName)){$('name').value=t;autoName=t}
-},400);
+if(m.title&&(!nm||$('name').value===autoName)){$('name').value=m.title;autoName=m.title}
 }
+function onUrlInput(){clearTimeout(metaT);metaT=setTimeout(showPreview,350)}
 async function saveSheet(){
 const u=$('url').value.trim();
 if(!parse(u)){toast('Paste a YouTube link first');return}
-if(saved.some((s,j)=>j!==editIdx&&s.url===u)){toast('That link is already in your workouts');return}
-let nm=$('name').value.trim();
-if(!nm){$('save').textContent='Getting title…';nm=await fetchTitle(u);$('save').textContent=editIdx>=0?'Save changes':'Save to my workouts'}
-nm=nm||('Workout '+(saved.length+(editIdx>=0?0:1)));
-if(editIdx>=0)saved[editIdx]={name:nm,url:u};else saved.push({name:nm,url:u});
+if(saved.some((s,j)=>j!==editIdx&&s.url===u)){toast('That video is already in your workouts');return}
+$('save').disabled=true;
+const m=await fetchMeta(u);
+$('save').disabled=false;
+const nm=$('name').value.trim()||m.title||('Workout '+(saved.length+1));
+const item={name:nm,url:u,author:m.author||''};
+if(editIdx>=0)saved[editIdx]=item;else saved.push(item);
 store.set('saved',saved);
-renderSaved();closeSheet();toast(editIdx>=0?'Updated':'Saved “'+nm+'”');
+renderList();closeSheet();toast(editIdx>=0?'Updated':'Saved');
 }
 function removeItem(){
 if(editIdx<0)return;
 if(!delSure){delSure=true;$('del').classList.add('sure');$('del').textContent='Tap again to remove';setTimeout(resetDel,3000);return}
 saved.splice(editIdx,1);store.set('saved',saved);
-renderSaved();closeSheet();toast('Removed');
+renderList();closeSheet();toast('Removed');
 }
+/* swipe the drawer down to close */
+{
+let y0=null,dy=0;
+const g=$('grab'),sh=$('sheet');
+const start=e=>{y0=(e.touches?e.touches[0]:e).clientY;dy=0;sh.classList.add('drag')};
+const move=e=>{if(y0===null)return;dy=Math.max(0,(e.touches?e.touches[0]:e).clientY-y0);sh.style.transform='translateY('+dy+'px)'};
+const end=()=>{if(y0===null)return;y0=null;sh.classList.remove('drag');sh.style.transform='';if(dy>90)closeSheet()};
+for(const el of[g,document.querySelector('.shead')]){el.addEventListener('touchstart',start,{passive:true});el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')start(e)})}
+addEventListener('touchmove',move,{passive:true});addEventListener('pointermove',e=>{if(e.pointerType==='mouse')move(e)});
+addEventListener('touchend',end);addEventListener('pointerup',e=>{if(e.pointerType==='mouse')end()});
+}
+
+/* ---------- Workout screen ---------- */
+async function openWorkout(u,push){
+const p=parse(u);
+if(!p){toast('That doesn’t look like a YouTube link');return}
+curUrl=u;cur=saved.findIndex(s=>s.url===u);
+$('yt').src=embed(p);
+$('home').classList.add('hide');$('add').classList.add('hide');$('workout').classList.remove('hide');
+scrollTo(0,0);
+if(push)history.pushState({v:'workout'},'');
+headerUI();
+if(cur<0){const m=await fetchMeta(u);if(curUrl===u){$('wTitle').textContent=m.title||'Workout'}}
+if(!stream)startCam();
+lockScreen();
+}
+function headerUI(){
+$('wTitle').textContent=cur>=0?saved[cur].name:'Workout';
+$('wSub').textContent=cur>=0&&saved.length>1?(cur+1)+' of '+saved.length:(cur>=0?(saved[cur].author||''):'Not saved');
+$('nextBtn').classList.toggle('hide',!(cur>=0&&saved.length>1));
+}
+function goHome(){
+if(rec&&rec.state!=='inactive')stopRec();
+stopCam();
+$('yt').src='about:blank';
+clips.forEach(c=>URL.revokeObjectURL(c.url));clips=[];renderClips();
+$('workout').classList.add('hide');$('home').classList.remove('hide');$('add').classList.remove('hide');
+renderList();
+}
+let leaving=false;
+function leaveNow(){if(history.state&&history.state.v==='workout'){leaving=true;history.back()}else goHome()}
+function unsaved(){return clips.filter(c=>!c.saved)}
+function requestLeave(){
+if(rec&&rec.state==='recording'){stopRec();setTimeout(requestLeave,350);return}
+const u=unsaved();
+if(!u.length){leaveNow();return}
+$('mText').textContent='You have '+u.length+' clip'+(u.length>1?'s':'')+' you haven’t saved. If you leave, '+(u.length>1?'they':'it')+' will be lost.';
+$('mSave').textContent=u.length>1?'Save all clips':'Save clip';
+$('modal').classList.remove('hide');
+}
+function closeModal(){$('modal').classList.add('hide')}
+addEventListener('popstate',()=>{
+if(leaving){leaving=false;goHome();return}
+if($('sheet').classList.contains('open')){hideSheet();return}
+if(!$('big').classList.contains('hide')){closeBig();return}
+if(!$('workout').classList.contains('hide')){
+if(unsaved().length||(rec&&rec.state==='recording')){history.pushState({v:'workout'},'');requestLeave();return}
+goHome();
+}
+});
 
 /* ---------- Camera ---------- */
 async function startCam(){
 stopCam();
-if(!navigator.mediaDevices?.getUserMedia){toast('This browser can’t use the camera here.');$('msg').textContent='Camera isn’t available in this browser.';return}
-$('msg').textContent='Starting camera…';
+if(!navigator.mediaDevices?.getUserMedia){setStatus('Camera isn’t available in this browser.');tileUI();return}
+setStatus('Starting camera…');
 try{
 stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
 }catch(e){
 stream=null;
-$('msg').textContent=e.name==='NotAllowedError'?'Camera is blocked. Allow it for this site, then tap “Camera on”.':'Camera error ('+e.name+'). Tap “Camera on” to try again.';
-camUI(false);return;
+setStatus(e.name==='NotAllowedError'?'Camera is blocked. Allow it for this site, then tap the camera tile.':'Couldn’t start the camera. Tap the camera tile to try again.');
+tileUI();return;
 }
-const pv=$('pv');pv.srcObject=stream;pv.classList.toggle('mirror',facing==='user');
-pv.classList.toggle('hide',$('player').classList.contains('hide')||store.get('peekHidden',false));
+if($('workout').classList.contains('hide')){stopCam();return}
+$('pv').srcObject=stream;$('bigv').srcObject=stream;
 stream.getVideoTracks()[0].addEventListener('ended',camLost);
-camUI(true);
+tileUI();setStatus('');
 }
 function stopCam(){
 if(rec&&rec.state!=='inactive')stopRec();
 if(stream)stream.getTracks().forEach(t=>t.stop());
-stream=null;$('pv').srcObject=null;$('pv').classList.add('hide');camUI(false);
+stream=null;$('pv').srcObject=null;$('bigv').srcObject=null;tileUI();
 }
 function camLost(){
 if(rec&&rec.state!=='inactive')stopRec();
-stream=null;$('pv').classList.add('hide');camUI(false);
-$('msg').textContent='The camera stopped (the phone left this page). Your clip so far is saved below. Tap “Camera on” to carry on.';
+stream=null;tileUI();
+setStatus('The camera stopped because the phone left this screen. Tap the camera tile to turn it back on.');
 }
-function camUI(announce){
+function tileUI(){
 const on=!!stream;
-$('cam').textContent=on?'Camera off':'Camera on';
-$('peek').classList.toggle('hide',!on);
-$('flip').classList.toggle('hide',!on);
-$('peek').textContent=$('pv').classList.contains('hide')?'Show preview':'Hide preview';
-if(on&&announce)$('msg').textContent='Camera ready. Press play on the video, then tap record at the start of each set.';
+$('pv').classList.toggle('mirror',facing==='user');$('bigv').classList.toggle('mirror',facing==='user');
+$('pv').classList.toggle('hide',!on||pvHidden);
+$('tileIcon').innerHTML=on?(pvHidden?ICON.eyeOff:''):ICON.cam;
+$('tileLbl').textContent=on?(pvHidden?'Hidden':'Preview'):'Turn on';
+$('rec').disabled=!on;
+$('flip').disabled=!on;
 }
+function setStatus(s){if(!(rec&&rec.state==='recording'))$('status').textContent=s}
+function openBig(){$('big').classList.remove('hide');$('hidePv').textContent=pvHidden?'Show small preview':'Hide small preview';history.pushState({v:'big'},'')}
+function closeBig(){$('big').classList.add('hide')}
 
 /* ---------- Recording ---------- */
 function pickType(){
@@ -303,73 +429,86 @@ if(chunks.length)addClip(new Blob(chunks,{type:mt}),mt,secs);
 rec=r;r.start(1000);t0=Date.now();
 tick=setInterval(showTime,500);showTime();
 $('rec').classList.add('on');$('rec').setAttribute('aria-label','Stop recording');
+$('hint').classList.add('hide');
 lockScreen();
 }
 function stopRec(){
 if(rec&&rec.state!=='inactive')rec.stop();
-clearInterval(tick);$('time').textContent='';
-$('rec').classList.remove('on');$('rec').setAttribute('aria-label','Record');
+clearInterval(tick);
+$('rec').classList.remove('on');$('rec').setAttribute('aria-label','Start recording');
+$('status').textContent='';
 }
-function showTime(){const s=Math.floor((Date.now()-t0)/1000);$('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function showTime(){
+const s=Math.floor((Date.now()-t0)/1000);
+$('status').innerHTML='<span class="clock"><i></i>'+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'</span>';
+}
 function stamp(){const d=new Date(),p=x=>String(x).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())}
 function addClip(blob,type,secs){
 n++;
 const ext=type.includes('mp4')?'mp4':'webm';
 clips.push({id:n,blob,type,secs,url:URL.createObjectURL(blob),name:'gym_'+stamp()+'_clip'+n+'.'+ext,saved:false});
-renderClips();
+renderClips();toast('Clip '+n+' recorded');
 }
 function renderClips(){
 $('clips').classList.toggle('hide',!clips.length);
+const u=unsaved().length;
+$('cCount').textContent='Clips this session ('+clips.length+')';
+$('saveAll').classList.toggle('hide',u<2);
 const box=$('clipList');box.textContent='';
 clips.slice().reverse().forEach(c=>{
 const row=document.createElement('div');row.className='clip';
-const lab=document.createElement('span');
-lab.textContent='Clip '+c.id;
-const sm=document.createElement('small');sm.textContent=Math.floor(c.secs/60)+':'+String(c.secs%60).padStart(2,'0')+' · '+(c.blob.size/1048576).toFixed(0)+' MB';
+const lab=document.createElement('span');lab.textContent='Clip '+c.id;
+const sm=document.createElement('small');sm.textContent=Math.floor(c.secs/60)+':'+String(c.secs%60).padStart(2,'0')+' · '+Math.max(1,Math.round(c.blob.size/1048576))+' MB';
 lab.append(sm);
 const sv=document.createElement('button');
 sv.className=c.saved?'done':'save';sv.textContent=c.saved?'Saved':'Save';
-sv.onclick=()=>save(c);
+sv.onclick=()=>saveClips([c]);
 const del=document.createElement('button');del.textContent='Delete';
 del.onclick=()=>{if(!c.saved&&!del.dataset.sure){del.dataset.sure=1;del.textContent='Sure?';return}URL.revokeObjectURL(c.url);clips=clips.filter(x=>x!==c);renderClips()};
 row.append(lab,sv,del);box.append(row);
 });
 }
-async function save(c){
-const f=new File([c.blob],c.name,{type:c.type.split(';')[0]});
-if(navigator.canShare&&navigator.canShare({files:[f]})){
-try{await navigator.share({files:[f]});c.saved=true;renderClips();return}
-catch(e){if(e.name==='AbortError')return}
+async function saveClips(list){
+list=list.filter(Boolean);if(!list.length)return true;
+const files=list.map(c=>new File([c.blob],c.name,{type:c.type.split(';')[0]}));
+if(navigator.canShare&&navigator.canShare({files})){
+try{await navigator.share({files});list.forEach(c=>c.saved=true);renderClips();return true}
+catch(e){if(e.name==='AbortError')return false}
 }
-const a=document.createElement('a');a.href=c.url;a.download=c.name;document.body.append(a);a.click();a.remove();
-c.saved=true;renderClips();
+for(const c of list){const a=document.createElement('a');a.href=c.url;a.download=c.name;document.body.append(a);a.click();a.remove();c.saved=true}
+renderClips();return true;
 }
 async function lockScreen(){try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch{}}
 document.addEventListener('visibilitychange',()=>{
 if(document.visibilityState!=='visible')return;
 if(stream&&!stream.getVideoTracks().some(t=>t.readyState==='live'))camLost();
-if(stream)lockScreen();
+if(!$('workout').classList.contains('hide'))lockScreen();
 });
-addEventListener('beforeunload',e=>{if(clips.some(c=>!c.saved)){e.preventDefault();e.returnValue=''}});
+addEventListener('beforeunload',e=>{if(unsaved().length){e.preventDefault();e.returnValue=''}});
 
 /* ---------- Wiring ---------- */
 $('add').onclick=()=>openSheet(-1);
-$('close').onclick=closeSheet;
+$('sClose').onclick=closeSheet;
 $('scrim').onclick=closeSheet;
 $('save').onclick=saveSheet;
-$('go').onclick=()=>{const u=$('url').value.trim();if(!parse(u)){toast('Paste a YouTube link first');return}closeSheet();load(u)};
+$('go').onclick=()=>{const u=$('url').value.trim();if(!parse(u)){toast('Paste a YouTube link first');return}hideSheet();history.replaceState({v:'workout'},'');openWorkout(u,false)};
 $('del').onclick=removeItem;
-$('url').addEventListener('input',autoTitle);
+$('url').addEventListener('input',onUrlInput);
 for(const id of['url','name'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')saveSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sheet').classList.contains('open'))closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('sheet').classList.contains('open'))closeSheet();else if(!$('modal').classList.contains('hide'))closeModal()}});
+$('back').onclick=requestLeave;
+$('nextBtn').onclick=()=>{if(cur>=0&&saved.length>1){const nu=saved[(cur+1)%saved.length].url;curUrl=nu;cur=saved.findIndex(s=>s.url===nu);$('yt').src=embed(parse(nu));headerUI()}};
+$('camSlot').onclick=()=>{if(!stream){startCam();lockScreen()}else openBig()};
+$('closeBig').onclick=()=>{if(history.state&&history.state.v==='big')history.back();else closeBig()};
+$('hidePv').onclick=()=>{pvHidden=!pvHidden;store.set('peekHidden',pvHidden);tileUI();$('closeBig').click()};
 $('rec').onclick=()=>{rec&&rec.state==='recording'?stopRec():startRec()};
-$('cam').onclick=()=>{stream?stopCam():(startCam(),lockScreen())};
 $('flip').onclick=()=>{if(rec&&rec.state==='recording'){toast('Stop recording before flipping');return}facing=facing==='user'?'environment':'user';store.set('facing',facing);startCam()};
-$('peek').onclick=()=>{const pv=$('pv');pv.classList.toggle('hide');store.set('peekHidden',pv.classList.contains('hide'));camUI(false)};
-$('pv').onclick=()=>$('pv').classList.toggle('big');
-$('next').onclick=()=>{if(cur>=0&&saved.length)load(saved[(cur+1)%saved.length].url)};
-$('back').onclick=showHome;
-renderSaved();
+$('saveAll').onclick=()=>saveClips(unsaved());
+$('mSave').onclick=async()=>{const ok=await saveClips(unsaved());if(ok&&!unsaved().length){closeModal();leaveNow()}};
+$('mLeave').onclick=()=>{closeModal();clips.forEach(c=>c.saved=true);leaveNow()};
+$('mStay').onclick=closeModal;
+history.replaceState({v:'home'},'');
+renderList();tileUI();backfillAuthors();
 }
 </script>
 </body>
