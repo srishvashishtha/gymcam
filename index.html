@@ -20,13 +20,22 @@ button{background:var(--panel);border:0;border-radius:999px;min-height:44px;padd
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-#setup{padding:28px 18px;max-width:560px;margin:0 auto}
+#setup{padding:28px 18px 40px;max-width:560px;margin:0 auto}
 #setup h1{font-size:30px;line-height:1.1;margin-bottom:6px}
 #setup p{color:var(--mute);margin-bottom:22px}
-#url{width:100%;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;-webkit-user-select:text;user-select:text}
-#go{width:100%;background:#f1f1f1;color:#0f0f0f;font-weight:600}
-#recent{margin-top:26px}
-#recent h2{font-size:13px;color:var(--mute);font-weight:500;margin-bottom:8px}
+#setup h2{font-size:13px;color:var(--mute);font-weight:500;margin:0 0 8px}
+#url,#name{width:100%;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:8px}
+.row button{flex:1}
+#go{background:#f1f1f1;color:#0f0f0f;font-weight:600}
+#saved{margin-bottom:28px}
+.item{display:flex;gap:8px;margin-bottom:8px}
+.item .play{flex:1;text-align:left;border-radius:12px;padding:10px 14px;overflow:hidden}
+.item .play b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .play small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .x{flex:none;width:56px;padding:0;border-radius:12px;color:var(--mute);font-size:13px}
+.item .x.sure{background:#4a2020;color:#ffb3ad}
+#recent{margin-top:28px}
 #recent button{display:block;width:100%;text-align:left;border-radius:12px;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
 #player{display:flex;flex-direction:column;min-height:100%}
 .yt{position:relative;width:100%;aspect-ratio:16/9;background:#000}
@@ -38,6 +47,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #time{color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px;min-width:44px}
 .sp{flex:1}
 .bar button.sm{font-size:14px;padding:0 13px}
+#now{padding:0 14px 4px;font-size:14px;font-weight:600}
 #msg{color:var(--mute);font-size:13px;padding:0 14px 10px}
 #clips{padding:4px 12px 24px}
 #clips h2{font-size:13px;color:var(--mute);font-weight:500;margin:6px 2px 8px}
@@ -63,8 +73,11 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 <section id="setup">
 <h1>Gym Cam</h1>
 <p>Plays your workout video and records you at the same time, all in one screen.</p>
+<div id="saved" class="hide"><h2>My workouts · tap to play</h2><div id="savedList"></div></div>
+<h2>Add a video</h2>
 <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a YouTube link">
-<button id="go">Load video</button>
+<input id="name" type="text" autocomplete="off" placeholder="Name it, e.g. Leg day">
+<div class="row"><button id="save">Save to my workouts</button><button id="go">Play now</button></div>
 <div id="recent" class="hide"><h2>Recent</h2><div id="recentList"></div></div>
 </section>
 <section id="player" class="hide">
@@ -76,8 +89,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 <button id="cam" class="sm">Camera on</button>
 <button id="peek" class="sm hide">Hide preview</button>
 <button id="flip" class="sm hide">Flip</button>
-<button id="change" class="sm">Video</button>
+<button id="next" class="sm hide">Next ›</button>
+<button id="change" class="sm">Workouts</button>
 </div>
+<div id="now"></div>
 <div id="msg">Tap “Camera on”, then play the video. Record button starts and stops a clip.</div>
 <div id="clips" class="hide"><h2>This session’s clips. Save them before you close the page.</h2><div id="clipList"></div></div>
 </section>
@@ -87,6 +102,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const DEFAULTS=[];
+let saved=store.get('saved',null);
+if(!Array.isArray(saved)){saved=DEFAULTS.slice();store.set('saved',saved)}
+let cur=-1;
 let stream=null,rec=null,chunks=[],t0=0,tick=null,wake=null,clips=[],n=0;
 let facing=store.get('facing','user');
 let toastT;
@@ -119,15 +138,49 @@ function load(u){
 const p=parse(u);
 if(!p){toast('That doesn’t look like a YouTube link');return}
 $('yt').src=embed(p);
-const r=store.get('recent',[]).filter(x=>x!==u);r.unshift(u);store.set('recent',r.slice(0,5));
+cur=saved.findIndex(s=>s.url===u);
+if(cur<0){const r=store.get('recent',[]).filter(x=>x!==u);r.unshift(u);store.set('recent',r.slice(0,5))}
 $('setup').classList.add('hide');$('player').classList.remove('hide');
 if(stream)$('pv').classList.toggle('hide',store.get('peekHidden',false));
+nowUI();
+}
+function nowUI(){
+const has=cur>=0;
+$('now').textContent=has?saved[cur].name+(saved.length>1?' · '+(cur+1)+' of '+saved.length:''):'';
+$('now').classList.toggle('hide',!has);
+$('next').classList.toggle('hide',!(has&&saved.length>1));
+}
+function renderSaved(){
+$('saved').classList.toggle('hide',!saved.length);
+const box=$('savedList');box.textContent='';
+saved.forEach((s,i)=>{
+const row=document.createElement('div');row.className='item';
+const b=document.createElement('button');b.className='play';
+const t=document.createElement('b');t.textContent=s.name;
+const sm=document.createElement('small');sm.textContent=s.url;
+b.append(t,sm);b.onclick=()=>load(s.url);
+const x=document.createElement('button');x.className='x';x.textContent='Remove';x.setAttribute('aria-label','Remove '+s.name);
+x.onclick=()=>{
+if(!x.classList.contains('sure')){x.classList.add('sure');x.textContent='Sure?';setTimeout(()=>{x.classList.remove('sure');x.textContent='Remove'},3000);return}
+saved.splice(i,1);store.set('saved',saved);renderSaved();showRecent();
+};
+row.append(b,x);box.append(row);
+});
 }
 function showRecent(){
-const r=store.get('recent',[]);
+const r=store.get('recent',[]).filter(u=>!saved.some(s=>s.url===u));
 $('recent').classList.toggle('hide',!r.length);
 const box=$('recentList');box.textContent='';
-r.forEach(u=>{const b=document.createElement('button');b.textContent=u;b.onclick=()=>load(u);box.append(b)});
+r.forEach(u=>{const b=document.createElement('button');b.textContent=u;b.onclick=()=>{$('url').value=u};box.append(b)});
+}
+function saveWorkout(){
+const u=$('url').value.trim();
+if(!parse(u)){toast('Paste a YouTube link first');return}
+if(saved.some(s=>s.url===u)){toast('Already in your workouts');return}
+const nm=$('name').value.trim()||('Workout '+(saved.length+1));
+saved.push({name:nm,url:u});store.set('saved',saved);
+$('url').value='';$('name').value='';
+renderSaved();showRecent();toast('Saved “'+nm+'”');
 }
 async function startCam(){
 stopCam();
@@ -231,15 +284,18 @@ if(stream&&!stream.getVideoTracks().some(t=>t.readyState==='live'))camLost();
 if(stream)lockScreen();
 });
 addEventListener('beforeunload',e=>{if(clips.some(c=>!c.saved)){e.preventDefault();e.returnValue=''}});
-$('go').onclick=()=>load($('url').value);
-$('url').addEventListener('keydown',e=>{if(e.key==='Enter')load($('url').value)});
+$('go').onclick=()=>load($('url').value.trim());
+$('save').onclick=saveWorkout;
+$('url').addEventListener('keydown',e=>{if(e.key==='Enter')load($('url').value.trim())});
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')saveWorkout()});
 $('rec').onclick=()=>{rec&&rec.state==='recording'?stopRec():startRec()};
 $('cam').onclick=()=>{stream?stopCam():(startCam(),lockScreen())};
 $('flip').onclick=()=>{if(rec&&rec.state==='recording'){toast('Stop recording before flipping');return}facing=facing==='user'?'environment':'user';store.set('facing',facing);startCam()};
 $('peek').onclick=()=>{const pv=$('pv');pv.classList.toggle('hide');store.set('peekHidden',pv.classList.contains('hide'));camUI()};
 $('pv').onclick=()=>$('pv').classList.toggle('big');
-$('change').onclick=()=>{$('player').classList.add('hide');$('setup').classList.remove('hide');$('pv').classList.add('hide');showRecent()};
-showRecent();
+$('next').onclick=()=>{if(cur>=0&&saved.length)load(saved[(cur+1)%saved.length].url)};
+$('change').onclick=()=>{$('player').classList.add('hide');$('setup').classList.remove('hide');$('pv').classList.add('hide');renderSaved();showRecent()};
+renderSaved();showRecent();
 }
 </script>
 </body>
