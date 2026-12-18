@@ -86,6 +86,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;text-align:center;color:var(--mute);font-size:14px}
 .over svg{width:30px;height:30px}
 #camOn{background:#f1f1f1;color:#0f0f0f;font-weight:600}
+.zoom{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:2px;background:#0009;border-radius:999px;padding:3px}
+.zoom button{min-height:38px;height:38px;min-width:48px;padding:0 12px;font-size:13px;font-weight:700;background:none;color:#fff}
+.zoom button[aria-pressed=true]{background:#ffffff2e;color:#ffd60a}
 #recTime{position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:8px;background:#000a;color:#fff;font-weight:600;font-variant-numeric:tabular-nums;padding:6px 12px;border-radius:999px;font-size:15px}
 #recTime i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.2}}
@@ -211,11 +214,12 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 </div>
 </div>
 <div class="panel cpanel">
-<div class="camwrap"><div class="media cam">
+<div class="camwrap"><div class="media cam" id="camBox">
 <video id="pv" playsinline muted autoplay class="hide"></video>
 <div id="camOff" class="over"><span id="camIcon"></span><span id="camMsg">Starting camera…</span><button id="camOn">Turn on camera</button></div>
 <div id="camHidden" class="over hide"><span id="hidIcon"></span><span>Preview hidden. Recording still works.</span></div>
 <div id="recTime" class="hide"><i></i><span id="recClock">0:00</span></div>
+<div id="zoom" class="zoom hide" role="group" aria-label="Camera zoom"><button id="zWide" aria-pressed="false">Wide</button><button id="z1" aria-pressed="true">1x</button></div>
 </div></div>
 <div class="bar">
 <div class="l"><button id="eye" class="round" aria-label="Hide preview"></button></div>
@@ -265,7 +269,7 @@ let saved=store.get('saved',null);
 if(!Array.isArray(saved)){saved=[];store.set('saved',saved)}
 let cur=-1,curUrl='',editIdx=-1;
 let stream=null,rec=null,chunks=[],t0=0,tick=null,wake=null,clips=[],n=0;
-let facing=store.get('facing','user'),pvHidden=store.get('peekHidden',false);
+let facing=store.get('facing','user'),pvHidden=store.get('peekHidden',false),wide=store.get('wide',false),uwId=null;
 let toastT;
 function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2800)}
 
@@ -593,7 +597,7 @@ stopCam();
 if(!navigator.mediaDevices?.getUserMedia){setStatus('Camera isn’t available in this browser.');return}
 setStatus('Starting camera…');
 try{
-stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+stream=await getStream();
 }catch(e){
 stream=null;
 setStatus(e.name==='NotAllowedError'?'Camera is blocked. Allow it for this site, then tap Turn on camera.':'Couldn’t start the camera.');
@@ -603,7 +607,49 @@ if($('workout').classList.contains('hide')){stopCam();return}
 $('pv').srcObject=stream;
 stream.getVideoTracks()[0].addEventListener('ended',camLost);
 camUI();
+if(uwId===null)findUltraWide().then(id=>{uwId=id||'';zoomUI()});
 }
+/* Zoom. Back camera Wide = the real 0.5x ultra-wide lens.
+   The selfie camera has one lens, so Wide = its full 4:3 view instead of the 16:9 crop. */
+async function findUltraWide(){
+try{const ds=await navigator.mediaDevices.enumerateDevices();const d=ds.find(d=>d.kind==='videoinput'&&/ultra.?wide/i.test(d.label)&&!/front/i.test(d.label));return d?d.deviceId:''}catch{return ''}
+}
+async function getStream(){
+const gum=v=>navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({frameRate:{ideal:30}},v)});
+if(wide&&facing==='environment'){
+if(uwId===null)uwId=await findUltraWide();
+if(uwId){try{return await gum({deviceId:{exact:uwId},width:{ideal:1920},height:{ideal:1080}})}catch{}}
+}
+if(!wide)return gum({facingMode:facing,width:{ideal:1920},height:{ideal:1080}});
+const s=await gum({facingMode:facing,width:{ideal:1920},height:{ideal:1440},aspectRatio:{ideal:4/3}});
+try{const t=s.getVideoTracks()[0],c=t.getCapabilities&&t.getCapabilities();if(c&&c.zoom&&typeof c.zoom.min==='number')await t.applyConstraints({advanced:[{zoom:c.zoom.min}]})}catch{}
+return s;
+}
+function usingUltraWide(){return wide&&facing==='environment'&&!!uwId}
+function setZoom(w){
+if(w===wide)return;
+if(rec&&rec.state==='recording'){toast('Stop recording before changing zoom');return}
+wide=w;store.set('wide',wide);startCam();
+}
+function zoomUI(){
+$('zoom').classList.toggle('hide',!stream);
+$('zWide').textContent=facing==='environment'&&uwId?'.5x':'Wide';
+$('zWide').setAttribute('aria-label',facing==='environment'&&uwId?'Zoom 0.5x':'Wide view');
+$('zWide').setAttribute('aria-pressed',String(wide));$('z1').setAttribute('aria-pressed',String(!wide));
+}
+/* Size of the frame that gets recorded, width/height */
+function srcDims(){
+const pv=$('pv');let w=pv.videoWidth,h=pv.videoHeight;
+if((!w||!h)&&stream){const tr=stream.getVideoTracks()[0],st=tr.getSettings?tr.getSettings():{};w=st.width;h=st.height}
+return{w,h};
+}
+function targetAspect(){
+const{w,h}=srcDims();
+if(!w||!h)return 9/16;
+if(!wide||usingUltraWide())return 9/16;
+return w<=h?w/h:3/4;
+}
+function fitPreview(){$('camBox').style.aspectRatio=String(stream?targetAspect():9/16)}
 function stopCam(){
 if(rec&&rec.state!=='inactive')stopRec();
 if(stream)stream.getTracks().forEach(t=>t.stop());
@@ -625,6 +671,7 @@ $('camHidden').classList.toggle('hide',!on||!pvHidden);
 $('eye').innerHTML=pvHidden?ICON.eyeOff:ICON.eye;
 $('eye').setAttribute('aria-label',pvHidden?'Show preview':'Hide preview');
 $('eye').disabled=!on;$('rec').disabled=!on;$('flip').disabled=!on;
+zoomUI();fitPreview();
 }
 
 /* ---------- Recording ---------- */
@@ -633,19 +680,19 @@ if(!window.MediaRecorder)return null;
 for(const t of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])if(MediaRecorder.isTypeSupported(t))return t;
 return '';
 }
-/* Always record a 9:16 portrait frame. Phones held upright already give one;
-a sideways camera (laptop) is cropped to the centre, exactly as the preview shows. */
+/* Record exactly what the preview shows: 9:16 at 1x, the full portrait view at Wide.
+   A sideways camera (laptop) is cropped to the centre. */
 function recSource(){
-const tr=stream.getVideoTracks()[0],st=tr.getSettings?tr.getSettings():{};
-const w=st.width||$('pv').videoWidth,h=st.height||$('pv').videoHeight;
-if(!w||!h||h>=w||!HTMLCanvasElement.prototype.captureStream)return{s:stream,stop(){}};
-const sw=Math.round(h*9/16),sx=Math.round((w-sw)/2);
-const H=Math.min(h,1920),W=Math.round(H*9/32)*2;
+const{w,h}=srcDims(),ta=targetAspect();
+if(!w||!h||Math.abs(w/h-ta)<0.01||!HTMLCanvasElement.prototype.captureStream)return{s:stream,stop(){}};
+let sw=w,sh=h;if(w/h>ta)sw=Math.round(h*ta);else sh=Math.round(w/ta);
+const sx=Math.round((w-sw)/2),sy=Math.round((h-sh)/2);
+const H=Math.min(sh,1920),W=Math.round(H*ta/2)*2;
 const c=document.createElement('canvas');c.width=W;c.height=H;
 const g=c.getContext('2d');
 const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=stream;v.play().catch(()=>{});
 let on=true;
-const draw=()=>{if(!on)return;if(v.readyState>=2)g.drawImage(v,sx,0,sw,h,0,0,W,H);setTimeout(draw,1000/30)};
+const draw=()=>{if(!on)return;if(v.readyState>=2)g.drawImage(v,sx,sy,sw,sh,0,0,W,H);setTimeout(draw,1000/30)};
 draw();
 const cs=c.captureStream(30);
 return{s:cs,stop(){on=false;cs.getTracks().forEach(t=>t.stop());v.srcObject=null}};
@@ -749,6 +796,10 @@ $('eye').onclick=()=>{pvHidden=!pvHidden;store.set('peekHidden',pvHidden);camUI(
 $('rec').onclick=()=>{rec&&rec.state==='recording'?stopRec():startRec()};
 $('flip').onclick=()=>{if(rec&&rec.state==='recording'){toast('Stop recording before flipping');return}facing=facing==='user'?'environment':'user';store.set('facing',facing);startCam()};
 $('clipsBtn').onclick=openClips;
+$('zWide').onclick=()=>setZoom(true);
+$('z1').onclick=()=>setZoom(false);
+$('pv').addEventListener('loadedmetadata',fitPreview);
+$('pv').addEventListener('resize',fitPreview);
 $('libBtn').onclick=openLib;
 $('libBack').onclick=()=>{if(history.state&&history.state.v==='lib')history.back();else hideLib()};
 $('pClose').onclick=()=>{if(history.state&&history.state.v==='player')history.back();else hidePlayer()};
