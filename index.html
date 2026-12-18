@@ -44,6 +44,8 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .row .iconbtn{color:var(--mute)}
 #add{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:min(568px,calc(100% - 32px));min-height:54px;font-size:17px;z-index:5;box-shadow:0 6px 24px #000c;display:flex;align-items:center;justify-content:center;gap:8px}
 #add svg{width:20px;height:20px;stroke-width:2.6}
+#syncBtn{display:flex;align-items:center;gap:8px;margin:16px auto 0;background:none;color:var(--mute);font-size:14px}
+#syncBtn svg{width:18px;height:18px}
 
 /* Drawer */
 #scrim{position:fixed;inset:0;background:#000b;z-index:19}
@@ -175,6 +177,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 <h2>My workouts</h2>
 <div id="empty">No workouts yet.<br>Tap “Add video” to save your first one.</div>
 <div id="list"></div>
+<button id="syncBtn" class="hide"><svg viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v12M7 8l5-5 5 5"/></svg>Use my workouts on another browser</button>
 </section>
 <button id="add" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add video</button>
 
@@ -385,6 +388,7 @@ return {title:'',author:''};
 /* ---------- Home ---------- */
 function renderList(){
 $('empty').classList.toggle('hide',saved.length>0);
+$('syncBtn').classList.toggle('hide',!saved.length);
 const box=$('list');box.textContent='';
 saved.forEach((s,i)=>{
 const row=document.createElement('div');row.className='row';
@@ -403,6 +407,33 @@ async function backfillAuthors(){
 let changed=false;
 for(const s of saved){if(!s.author){const m=await fetchMeta(s.url);if(m.author){s.author=m.author;changed=true}}}
 if(changed){store.set('saved',saved);if(!$('home').classList.contains('hide'))renderList()}
+}
+
+/* Move the workout list to another browser with a link (no account needed) */
+function syncLink(){
+const data=saved.map(s=>[s.name,s.url,s.author||'']);
+const b64=btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+return location.origin+location.pathname+'#w='+b64;
+}
+async function shareSync(){
+const url=syncLink();
+if(navigator.share){try{await navigator.share({title:'My Gym Cam workouts',url});return}catch(e){if(e.name==='AbortError')return}}
+try{await navigator.clipboard.writeText(url);toast('Link copied. Open it in the other browser.')}catch{prompt('Copy this link and open it in the other browser:',url)}
+}
+function importFromLink(){
+const m=location.hash.match(/^#w=([\w-]+)/);if(!m)return;
+try{
+let b=m[1].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+const data=JSON.parse(decodeURIComponent(escape(atob(b))));let added=0;
+for(const it of data){
+if(!Array.isArray(it))continue;const[name,url,author]=it;
+if(typeof url!=='string'||!parse(url)||saved.some(x=>x.url===url))continue;
+saved.push({name:String(name||'Workout').slice(0,200),url,author:String(author||'').slice(0,100)});added++;
+}
+store.set('saved',saved);
+toast(added?'Added '+added+' workout'+(added>1?'s':'')+' to this browser':'You already have all these workouts');
+}catch{toast('That link didn’t work. Make a new one and try again.')}
+history.replaceState({v:'home'},'',location.pathname+location.search);
 }
 
 /* ---------- Drawer ---------- */
@@ -603,7 +634,7 @@ for(const t of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','vide
 return '';
 }
 /* Always record a 9:16 portrait frame. Phones held upright already give one;
-   a sideways camera (laptop) is cropped to the centre, exactly as the preview shows. */
+a sideways camera (laptop) is cropped to the centre, exactly as the preview shows. */
 function recSource(){
 const tr=stream.getVideoTracks()[0],st=tr.getSettings?tr.getSettings():{};
 const w=st.width||$('pv').videoWidth,h=st.height||$('pv').videoHeight;
@@ -699,6 +730,7 @@ addEventListener('beforeunload',e=>{if(unsaved().length){e.preventDefault();e.re
 
 /* ---------- Wiring ---------- */
 $('add').onclick=()=>openSheet(-1);
+$('syncBtn').onclick=shareSync;
 $('sClose').onclick=closeSheet;
 $('scrim').onclick=()=>{if($('clipSheet').classList.contains('open'))closeClips();else closeSheet()};
 $('save').onclick=saveSheet;
@@ -737,6 +769,8 @@ $('mSave').onclick=async()=>{const ok=await saveClips(unsaved());if(ok&&!unsaved
 $('mLeave').onclick=()=>{closeModal();clips.forEach(c=>c.saved=true);leaveNow()};
 $('mStay').onclick=closeModal;
 history.replaceState({v:'home'},'');
+importFromLink();
+addEventListener('hashchange',()=>{if(/^#w=/.test(location.hash)){importFromLink();renderList()}});
 $('camIcon').innerHTML=ICON.cam;$('hidIcon').innerHTML=ICON.eyeOff;
 renderList();camUI();ppUI();backfillAuthors();loadLib();
 }
