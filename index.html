@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gym Cam">
 <meta name="theme-color" content="#0f0f0f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <title>Gym Cam</title>
 <style>
 :root{--bg:#0f0f0f;--panel:#1f1f1f;--panel2:#2a2a2a;--sheet:#181818;--line:#2e2e2e;--ink:#f1f1f1;--mute:#9a9a9a;--red:#ff3b30}
@@ -364,9 +367,11 @@ function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');cle
 
 /* ---------- Local storage for recordings (IndexedDB) ---------- */
 const DB=(()=>{let p;
-function open(){return p||(p=new Promise((res,rej)=>{const r=indexedDB.open('gymcam',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>{p=null;rej(r.error)}}))}
-async function tx(mode,fn){const db=await open();return new Promise((res,rej)=>{const t=db.transaction('clips',mode);const r=fn(t.objectStore('clips'));let out;if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error)})}
-return{add:o=>tx('readwrite',s=>s.add(o)),put:o=>tx('readwrite',s=>s.put(o)),del:id=>tx('readwrite',s=>s.delete(id)),all:()=>tx('readonly',s=>s.getAll())};
+function open(){return p||(p=new Promise((res,rej)=>{const r=indexedDB.open('gymcam',2);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('clips'))db.createObjectStore('clips',{keyPath:'id',autoIncrement:true});if(!db.objectStoreNames.contains('parts'))db.createObjectStore('parts',{keyPath:['rid','i']})};r.onsuccess=()=>res(r.result);r.onerror=()=>{p=null;rej(r.error)}}))}
+async function tx(mode,fn,store='clips'){const db=await open();return new Promise((res,rej)=>{const t=db.transaction(store,mode);const r=fn(t.objectStore(store));let out;if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error)})}
+const range=rid=>IDBKeyRange.bound([rid,0],[rid,Infinity]);
+return{add:o=>tx('readwrite',s=>s.add(o)),put:o=>tx('readwrite',s=>s.put(o)),del:id=>tx('readwrite',s=>s.delete(id)),all:()=>tx('readonly',s=>s.getAll()),
+partPut:o=>tx('readwrite',s=>s.put(o),'parts'),parts:rid=>tx('readonly',s=>s.getAll(range(rid)),'parts'),partsDel:rid=>tx('readwrite',s=>s.delete(range(rid)),'parts'),partKeys:()=>tx('readonly',s=>s.getAllKeys(),'parts')};
 })();
 /* libRecs = clips on this device + clips in Google Drive that aren't on this device */
 let libRecs=[],localRecs=[],cloudRecs=[];
@@ -403,7 +408,7 @@ if(navigator.canShare&&navigator.canShare({files})){
 try{await navigator.share({files});return true}catch(e){if(e.name==='AbortError')return false;if(e.name==='NotAllowedError')return 'again'}
 }
 for(const f of files){const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
-return true;
+return 'file';
 }
 async function markSaved(recs){
 const dl=new Set(store.get('dlIds',[]));
@@ -412,8 +417,11 @@ store.set('dlIds',[...dl].slice(-2000));
 for(const c of clips)if(recs.some(r=>r.id===c.dbId))c.saved=true;
 renderClips();libSummary();if(!$('lib').classList.contains('hide'))renderLib();
 }
-async function saveRecs(recs){
-if(!recs.length)return;
+const BATCH_N=10,BATCH_BYTES=500*1048576;
+async function saveRecs(all){
+if(!all.length)return;
+const recs=[];let bytes=0;
+for(const r of all){const sz=r.size||(r.blob&&r.blob.size)||0;if(recs.length&&(recs.length>=BATCH_N||bytes+sz>BATCH_BYTES))break;recs.push(r);bytes+=sz}
 const need=recs.filter(r=>!r.blob);
 if(need.length){
 if(!hasTok()){toast('Reconnect Google Drive to download '+(need.length>1?'these clips':'this clip'));return}
@@ -422,8 +430,14 @@ try{for(const r of need)await recBlob(r)}catch{toast('Couldn’t get the clip fr
 }
 const ok=await shareFiles(recs.map(recFile));
 if(ok==='again'){toast('Clips are ready. Tap Download again to save them.');return}
-if(ok)await markSaved(recs);
+if(!ok)return;
+await markSaved(recs);
+for(const r of recs)sel.delete(r.id);
+const left=all.length-recs.length;
+if(left){toast('Saved '+recs.length+'. Tap Download again to save the next '+Math.min(left,BATCH_N)+' ('+left+' left).');if(selMode)renderLib()}
+else if(ok==='file')toast(isIOS()?'Saved to the Files app. To get clips into Photos, use Gym Cam from your home screen.':'Saved to your Downloads folder');
 }
+function isIOS(){return /iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 /* Delete removes the clip from this device and from Google Drive (Drive keeps it in Trash for 30 days) */
 async function delRecs(recs,opts={}){
 const inDrive=recs.filter(r=>r.driveId);
@@ -587,11 +601,29 @@ function hasTok(){return !!(gTok&&gTok.exp>Date.now())}
 function gsiLoad(){return gsiP||(gsiP=new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=res;sc.onerror=()=>{gsiP=null;rej(new Error('gsi'))};document.head.append(sc)}))}
 function initGsi(){
 if(!GCID||tokenClient)return;
-gsiLoad().then(()=>{tokenClient=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:SCOPE,callback:onTok,error_callback:e=>{acctBusy=false;acctUI();if(e&&e.type==='popup_failed_to_open')toast('Allow pop-ups for this site, then try again')}})}).catch(()=>{});
+gsiLoad().then(()=>{tokenClient=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:SCOPE,callback:onTok,error_callback:e=>{acctBusy=false;acctUI();if(e&&e.type==='popup_failed_to_open'){if(isApp())redirectSignIn();else toast('Allow pop-ups for this site, then try again')}}})}).catch(()=>{});
 }
 let acctBusy=false;
 /* Must run straight from a tap, so the Google window is allowed to open */
+function isApp(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
+/* Home-screen app: sign in on a full Google page that comes back here (pop-ups don't always work in home-screen apps) */
+function redirectSignIn(){
+const st=Math.random().toString(36).slice(2);store.set('oauthState',st);
+const q=new URLSearchParams({client_id:GCID,redirect_uri:location.origin+'/gymcam/',response_type:'token',scope:SCOPE,include_granted_scopes:'true',state:st,prompt:gUser?'':'select_account'});
+if(gUser)q.set('login_hint',gUser.email);
+location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
+}
+function tokenFromRedirect(){
+if(!/^#.*access_token=/.test(location.hash))return false;
+const h=new URLSearchParams(location.hash.slice(1));
+history.replaceState({v:'home'},'',location.pathname+location.search);
+if(h.get('state')!==store.get('oauthState',null)){toast('Sign-in didn’t finish. Try again.');return false}
+store.set('oauthState',null);
+gTok={t:h.get('access_token'),exp:Date.now()+((+h.get('expires_in')||3600)-120)*1000};store.set('gTok',gTok);
+return true;
+}
 function connect(){
+if(isApp()&&gUser&&!tokenClient){redirectSignIn();return}
 if(!tokenClient){toast('Google sign-in is still loading. Try again in a moment.');initGsi();return}
 acctBusy=true;acctUI();
 tokenClient.requestAccessToken(gUser?{prompt:'',login_hint:gUser.email}:{prompt:'select_account'});
@@ -1139,15 +1171,30 @@ if(type===null){toast('Recording isn’t supported in this browser');return}
 chunks=[];
 let r;
 const src=recSource();
-try{r=new MediaRecorder(src.s,type?{mimeType:type,videoBitsPerSecond:8000000}:{})}catch{try{r=new MediaRecorder(src.s)}catch{src.stop();toast('Recording isn’t supported here');return}}
-r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+try{r=new MediaRecorder(src.s,type?{mimeType:type,videoBitsPerSecond:6000000}:{})}catch{try{r=new MediaRecorder(src.s)}catch{src.stop();toast('Recording isn’t supported here');return}}
+const rid=Date.now();let pi=0,toDisk=true,writes=Promise.resolve();
+const meta={rid,type:r.mimeType||type||'video/mp4',workout:$('wTitle').textContent,session:'s'+sess};
+store.set('recNow',meta);
+r.ondataavailable=e=>{
+if(!e.data||!e.data.size)return;
+const blob=e.data,i=pi++;
+if(!toDisk){chunks.push(blob);return}
+writes=writes.then(()=>DB.partPut({rid,i,blob})).catch(()=>{toDisk=false;chunks.push(blob)});
+};
 r.onstop=()=>{
 src.stop();
+pending=(async()=>{
 const mt=(r.mimeType||type||'video/mp4');
 const secs=Math.round((Date.now()-t0)/1000);
-if(chunks.length)addClip(new Blob(chunks,{type:mt}),mt,secs);
+await writes;
+let parts=[];try{parts=(await DB.parts(rid)).sort((a,b)=>a.i-b.i).map(x=>x.blob)}catch{}
+const all=parts.concat(chunks);chunks=[];
+if(all.length)await addClip(new Blob(all,{type:mt}),mt,secs);
+if(store.get('recNow',null)&&store.get('recNow',null).rid===rid)store.set('recNow',null);
+DB.partsDel(rid).catch(()=>{});
+})();
 };
-rec=r;r.start(1000);t0=Date.now();
+rec=r;r.start(2000);t0=Date.now();
 tick=setInterval(showTime,500);showTime();
 $('recTime').classList.remove('hide');
 $('rec').classList.add('on');$('rec').setAttribute('aria-label','Stop recording');
@@ -1170,7 +1217,7 @@ const ext=type.includes('mp4')?'mp4':'webm';
 const c={id:n,blob,type,secs,url:URL.createObjectURL(blob),name:'gym_'+stamp()+'_clip'+n+'.'+ext,saved:false,stored:false};
 clips.push(c);renderClips();
 const r={blob,type,secs,size:blob.size,name:c.name,created:Date.now(),workout:$('wTitle').textContent,session:'s'+sess,saved:false};
-pending=DB.add(r).then(id=>{r.id=id;c.dbId=id;c.rec=r;c.stored=true;localRecs.unshift(r);mergeLib();libSummary();renderClips();pumpUploads();toast('Clip '+n+' recorded and kept in Recordings')})
+return DB.add(r).then(id=>{r.id=id;c.dbId=id;c.rec=r;c.stored=true;localRecs.unshift(r);mergeLib();libSummary();renderClips();pumpUploads();toast('Clip '+n+' recorded and kept in Recordings')})
 .catch(()=>toast('Clip '+n+' recorded, but couldn’t be kept in Recordings. Save it before you leave.'));
 }
 function renderClips(){
@@ -1195,19 +1242,21 @@ row.append(lab,sv,del);box.append(row);
 }
 async function saveClips(list){
 list=list.filter(Boolean);if(!list.length)return true;
-const ok=await shareFiles(list.map(c=>new File([c.blob],c.name,{type:c.type.split(';')[0]})));
-if(!ok)return false;
-list.forEach(c=>c.saved=true);
 const recs=list.map(c=>c.rec).filter(Boolean);
+if(recs.length===list.length){await saveRecs(recs);return recs.every(r=>r.saved)}
+const ok=await shareFiles(list.map(c=>new File([c.blob],c.name,{type:c.type.split(';')[0]})));
+if(!ok||ok==='again')return false;
+list.forEach(c=>c.saved=true);
 if(recs.length)await markSaved(recs);else renderClips();
 return true;
 }
 async function lockScreen(){try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch{}}
 document.addEventListener('visibilitychange',()=>{
-if(document.visibilityState!=='visible')return;
+if(document.visibilityState!=='visible'){try{if(rec&&rec.state==='recording')rec.requestData()}catch{}return}
 if(stream&&!stream.getVideoTracks().some(t=>t.readyState==='live'))camLost();
 if(!$('workout').classList.contains('hide'))lockScreen();
 });
+addEventListener('pagehide',()=>{try{if(rec&&rec.state==='recording')rec.requestData()}catch{}});
 addEventListener('beforeunload',e=>{if(unsaved().length){e.preventDefault();e.returnValue=''}});
 
 /* ---------- Layout: side by side, or full screen with a floating window ---------- */
@@ -1247,6 +1296,31 @@ el.style.transform='';$('workout').classList.remove('dragging');layoutUI();
 h.addEventListener('pointercancel',()=>{if(d){d.el.style.transform='';d=null;$('workout').classList.remove('dragging')}});
 });
 
+/* ---------- Recover an interrupted recording ---------- */
+async function recoverParts(){
+let keys=[];try{keys=await DB.partKeys()}catch{return}
+const rids=[...new Set(keys.map(k=>k[0]))];
+const now=store.get('recNow',null);
+for(const rid of rids){
+if(rec&&rec.state==='recording'&&now&&now.rid===rid)continue;
+try{
+const parts=(await DB.parts(rid)).sort((a,b)=>a.i-b.i).map(x=>x.blob);
+const total=parts.reduce((t,b)=>t+b.size,0);
+if(parts.length&&total>=50000){
+const m=now&&now.rid===rid?now:{type:parts[0].type||'video/mp4',workout:'',session:''};
+const mt=m.type||'video/mp4',ext=mt.includes('mp4')?'mp4':'webm',d=new Date(rid),z=x=>String(x).padStart(2,'0');
+const blob=new Blob(parts,{type:mt});
+const r={blob,type:mt,secs:Math.round(parts.length*2),size:blob.size,name:'gym_'+d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'_recovered.'+ext,created:rid,workout:m.workout||'Recovered clip',session:m.session||('r'+rid),saved:false};
+r.id=await DB.add(r);localRecs.unshift(r);
+toast('Recovered a clip that was interrupted. It’s in Recordings.');
+}
+await DB.partsDel(rid);
+}catch{}
+}
+if(now&&!(rec&&rec.state==='recording'))store.set('recNow',null);
+mergeLib();libSummary();pumpUploads();
+}
+
 /* ---------- Wiring ---------- */
 $('add').onclick=()=>openSheet(-1);
 $('syncBtn').onclick=shareSync;
@@ -1276,7 +1350,7 @@ $('tabHome').onclick=()=>showTab('home');
 $('tabLib').onclick=()=>showTab('lib');
 $('selBtn').onclick=()=>setSelMode(!selMode);
 $('selAll').onclick=()=>toggleSel(libRecs.map(r=>r.id),!(sel.size&&sel.size===libRecs.length));
-$('selDl').onclick=async()=>{const recs=selRecs();if(!recs.length)return;await saveRecs(recs);if(recs.every(r=>r.saved)){toast(recs.length+' clip'+(recs.length>1?'s':'')+' downloaded');setSelMode(false)}};
+$('selDl').onclick=async()=>{const recs=selRecs();if(!recs.length)return;await saveRecs(recs);if(!sel.size){toast(recs.length+' clip'+(recs.length>1?'s':'')+' saved');setSelMode(false)}else selUI()};
 $('pClose').onclick=()=>{if(history.state&&history.state.v==='player')history.back();else hidePlayer()};
 $('pSave').onclick=()=>{if(playRec)saveRecs([playRec])};
 $('clearSaved').onclick=async()=>{const b=$('clearSaved'),list=freeable();if(!list.length)return;
@@ -1294,7 +1368,7 @@ $('saveAll').onclick=()=>saveClips(notInPhotos());
 $('mSave').onclick=async()=>{const ok=await saveClips(unsaved());if(ok&&!unsaved().length){closeModal();leaveNow()}};
 $('mLeave').onclick=()=>{closeModal();clips.forEach(c=>c.saved=true);leaveNow()};
 $('mStay').onclick=closeModal;
-history.replaceState({v:'home'},'');
+history.replaceState({v:'home'},'',/^#(error|state)=/.test(location.hash)&&!/access_token=/.test(location.hash)?location.pathname+location.search:location.href);
 importFromLink();
 addEventListener('hashchange',()=>{if(/^#w=/.test(location.hash)){importFromLink();renderList()}});
 $('camIcon').innerHTML=ICON.cam;$('hidIcon').innerHTML=ICON.eyeOff;
@@ -1303,7 +1377,7 @@ $('autoUp').onchange=e=>{autoUp=e.target.checked;store.set('autoUp',autoUp);if(a
 let lastPull=0;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&hasTok()&&gFolder&&Date.now()-lastPull>20000){lastPull=Date.now();syncWorkouts().then(loadCloud).then(()=>pumpUploads()).catch(()=>{})}});
 showTab('home');layoutUI();camUI();ppUI();backfillAuthors();acctUI();
-loadLib().then(()=>{upUI();if(GCID){initGsi();if(hasTok()&&gUser){lastPull=Date.now();afterConnect(false)}}});
+loadLib().then(recoverParts).then(()=>{upUI();if(GCID){const back=tokenFromRedirect();initGsi();if(back){lastPull=Date.now();afterConnect(true)}else if(hasTok()&&gUser){lastPull=Date.now();afterConnect(false)}}});
 }
 </script>
 </body>

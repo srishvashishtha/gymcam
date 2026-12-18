@@ -1,0 +1,15 @@
+{
+  "name": "Gym Cam",
+  "short_name": "Gym Cam",
+  "description": "Follow a YouTube workout and record yourself on one screen.",
+  "start_url": "/gymcam/",
+  "scope": "/gymcam/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f0f0f",
+  "theme_color": "#0f0f0f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
