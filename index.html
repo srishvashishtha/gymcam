@@ -179,6 +179,21 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 #selDl{background:#f1f1f1;color:#0f0f0f;font-weight:600}
 #selDel{color:#ff8a80}
 .sure{background:#4a2020!important;color:#ffb3ad!important;width:auto!important;padding:0 12px!important;font-size:13px}
+/* Google Drive sync */
+.acct{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:16px;padding:12px 12px 12px 14px;margin:-8px 0 22px}
+.acct>svg{width:24px;height:24px;flex:none;color:var(--mute)}
+.acct.on>svg{color:#9fdcab}
+.acct .meta b{font-size:15px;display:block}
+.acct .meta small{white-space:normal}
+.acct button{flex:none;min-height:40px;font-size:14px;padding:0 14px}
+.acct .gbtn{background:#f1f1f1;color:#0f0f0f;font-weight:600}
+.acct .out{background:none;color:var(--mute);padding:0 8px}
+.upbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:14px;margin:-12px 2px 16px}
+.upbar span{flex:1;min-width:180px}
+.upbar button{min-height:36px;font-size:13px;padding:0 12px;background:var(--panel2)}
+.upbar label{display:flex;align-items:center;gap:8px;width:100%;font-size:14px;color:var(--ink);cursor:pointer}
+.upbar input{width:20px;height:20px;accent-color:#0a84ff}
+.rec .meta small.cl{color:#8ab4f8}
 #player{position:fixed;inset:0;background:#000;z-index:26;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #player video{flex:1;width:100%;min-height:0;object-fit:contain;background:#000}
 #player .pbar{display:flex;gap:10px;padding:12px 16px}
@@ -200,6 +215,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 <section id="home">
 <h1>Gym Cam</h1>
 <p>Pick a workout. The video plays and your camera records, all on one screen.</p>
+<div id="acctHome" class="acct hide"></div>
 <h2>My workouts</h2>
 <div id="empty">No workouts yet.<br>Tap “Add video” to save your first one.</div>
 <div id="list"></div>
@@ -257,6 +273,8 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 <section id="lib" class="hide">
 <div class="lhead"><h1>Recordings</h1><button id="selBtn" class="hide">Select</button></div>
 <p class="sub" id="libUse">Clips from each gym session.</p>
+<div id="acctLib" class="acct hide"></div>
+<div id="upBar" class="upbar hide"><span id="upText"></span><button id="upNowBtn" class="hide">Upload now</button><label><input type="checkbox" id="autoUp"> Upload new clips to Google Drive automatically</label></div>
 <p class="note">Each time you open a workout is one session. Clips stay here until you delete them. Download the ones you want to keep: your phone can clear this space if it runs low on storage.</p>
 <button id="clearSaved" class="hide">Free up space: delete clips already downloaded</button>
 <div id="libList"></div>
@@ -305,10 +323,16 @@ function open(){return p||(p=new Promise((res,rej)=>{const r=indexedDB.open('gym
 async function tx(mode,fn){const db=await open();return new Promise((res,rej)=>{const t=db.transaction('clips',mode);const r=fn(t.objectStore('clips'));let out;if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error)})}
 return{add:o=>tx('readwrite',s=>s.add(o)),put:o=>tx('readwrite',s=>s.put(o)),del:id=>tx('readwrite',s=>s.delete(id)),all:()=>tx('readonly',s=>s.getAll())};
 })();
-let libRecs=[];
-async function loadLib(){try{libRecs=(await DB.all()).sort((a,b)=>b.created-a.created)}catch{libRecs=[]}libSummary();return libRecs}
+/* libRecs = clips on this device + clips in Google Drive that aren't on this device */
+let libRecs=[],localRecs=[],cloudRecs=[];
+function mergeLib(){
+const have=new Set(localRecs.map(r=>r.driveId).filter(Boolean));
+libRecs=localRecs.concat(cloudRecs.filter(c=>!have.has(c.driveId))).sort((a,b)=>b.created-a.created);
+}
+async function loadLib(){try{localRecs=await DB.all()}catch{localRecs=[]}mergeLib();libSummary();return libRecs}
+function onlyHere(r){return !r.cloud&&!r.driveId}
 function libSummary(){
-const u=libRecs.filter(r=>!r.saved).length;
+const u=libRecs.filter(r=>!r.saved&&onlyHere(r)).length;
 $('libBadge').textContent=u;$('libBadge').classList.toggle('hide',!u);
 }
 function mb(b){return b>=1073741824?(b/1073741824).toFixed(1)+' GB':Math.max(1,Math.round(b/1048576))+' MB'}
@@ -321,27 +345,58 @@ const f=d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'sho
 return diff===0?'Today · '+f:diff===1?'Yesterday · '+f:f;
 }
 function timeStr(ts){return new Date(ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+/* Clips that live only in Drive are fetched the first time they're played or downloaded */
+async function recBlob(r){
+if(r.blob)return r.blob;
+if(!r.driveId)throw new Error('missing');
+const res=await gapi(DAPI+'/'+r.driveId+'?alt=media');
+r.blob=await res.blob();return r.blob;
+}
 function recFile(r){return new File([r.blob],r.name,{type:(r.type||'video/mp4').split(';')[0]})}
 async function shareFiles(files){
 if(navigator.canShare&&navigator.canShare({files})){
-try{await navigator.share({files});return true}catch(e){if(e.name==='AbortError')return false}
+try{await navigator.share({files});return true}catch(e){if(e.name==='AbortError')return false;if(e.name==='NotAllowedError')return 'again'}
 }
 for(const f of files){const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 return true;
 }
 async function markSaved(recs){
-for(const r of recs){r.saved=true;try{await DB.put(r)}catch{}}
+const dl=new Set(store.get('dlIds',[]));
+for(const r of recs){r.saved=true;if(r.cloud)dl.add(r.driveId);else{try{await DB.put(r)}catch{}}}
+store.set('dlIds',[...dl].slice(-2000));
 for(const c of clips)if(recs.some(r=>r.id===c.dbId))c.saved=true;
 renderClips();libSummary();if(!$('lib').classList.contains('hide'))renderLib();
 }
-async function saveRecs(recs){if(!recs.length)return;if(await shareFiles(recs.map(recFile)))await markSaved(recs)}
-async function delRecs(recs){
-for(const r of recs){try{await DB.del(r.id)}catch{}}
-const ids=new Set(recs.map(r=>r.id));
-libRecs=libRecs.filter(r=>!ids.has(r.id));
+async function saveRecs(recs){
+if(!recs.length)return;
+const need=recs.filter(r=>!r.blob);
+if(need.length){
+if(!hasTok()){toast('Reconnect Google Drive to download '+(need.length>1?'these clips':'this clip'));return}
+toast('Getting '+need.length+' clip'+(need.length>1?'s':'')+' from Google Drive…');
+try{for(const r of need)await recBlob(r)}catch{toast('Couldn’t get the clip from Google Drive. Try again.');return}
+}
+const ok=await shareFiles(recs.map(recFile));
+if(ok==='again'){toast('Clips are ready. Tap Download again to save them.');return}
+if(ok)await markSaved(recs);
+}
+/* Delete removes the clip from this device and from Google Drive (Drive keeps it in Trash for 30 days) */
+async function delRecs(recs,opts={}){
+const inDrive=recs.filter(r=>r.driveId);
+if(inDrive.length&&!opts.localOnly){
+if(!hasTok()){toast('Reconnect Google Drive first, so the clips are deleted there too');return}
+let bad=0;
+for(const r of inDrive){try{await gapi(DAPI+'/'+r.driveId,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'})}catch{bad++}}
+if(bad){toast('Couldn’t delete '+bad+' clip'+(bad>1?'s':'')+' from Google Drive. Try again.');return}
+const gone=new Set(inDrive.map(r=>r.driveId));cloudRecs=cloudRecs.filter(c=>!gone.has(c.driveId));
+}
+for(const r of recs){if(!r.cloud){try{await DB.del(r.id)}catch{}}}
+const ids=new Set(recs.filter(r=>!r.cloud).map(r=>r.id));
+localRecs=localRecs.filter(r=>!ids.has(r.id));
+if(opts.localOnly)for(const r of recs)if(r.driveId&&!cloudRecs.some(c=>c.driveId===r.driveId))cloudRecs.push(cloudItem({id:r.driveId,name:r.name,size:r.size,mimeType:(r.type||'').split(';')[0],description:r.workout,appProperties:{gymcam:'clip',session:r.session||'',created:String(r.created),secs:String(r.secs||0)}}));
+mergeLib();
 clips=clips.filter(c=>{if(ids.has(c.dbId)){URL.revokeObjectURL(c.url);return false}return true});
-renderClips();libSummary();renderLib();showUsage();
-toast(recs.length>1?recs.length+' clips deleted':'Clip deleted');
+renderClips();libSummary();renderLib();showUsage();upUI();
+toast(opts.localOnly?'Freed up space on this device':recs.length>1?recs.length+' clips deleted':'Clip deleted');
 }
 /* A button that asks once before acting */
 function twoTap(b,html,sureText,fn){
@@ -353,7 +408,7 @@ clearTimeout(t);await fn();
 }
 /* One session = one visit to the workout screen. Older clips are grouped by day and workout. */
 function sessKey(r){return r.session||('d'+dayKey(r.created)+'|'+(r.workout||''))}
-function total(recs){return recs.reduce((t,r)=>t+(r.size||r.blob.size),0)}
+function total(recs){return recs.reduce((t,r)=>t+(r.size||(r.blob&&r.blob.size)||0),0)}
 const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 /* Select mode: pick clips, then download or delete them together */
 let selMode=false;const sel=new Set();
@@ -369,14 +424,15 @@ const recs=selRecs(),n=recs.length,todo=recs.filter(r=>!r.saved).length;
 $('selCount').textContent=n?n+' selected':'Tap clips';
 $('selDl').disabled=!n;$('selDel').disabled=!n;
 $('selAll').textContent=n&&n===libRecs.length?'Unselect all':'Select all';
-twoTap($('selDel'),'Delete',todo?todo+' not downloaded. Delete '+n+'?':'Delete '+n+'?',async()=>{await delRecs(recs);setSelMode(false)});
+const lost=recs.filter(r=>!r.saved&&onlyHere(r)).length,dr=recs.some(r=>r.driveId);
+twoTap($('selDel'),'Delete',lost?lost+' not downloaded. Delete '+n+'?':dr?'Delete '+n+' from Drive too?':'Delete '+n+'?',async()=>{await delRecs(recs);setSelMode(false)});
 }
 function toggleSel(ids,on){ids.forEach(id=>on?sel.add(id):sel.delete(id));renderLib()}
 function renderLib(){
 const box=$('libList');box.textContent='';
 if(!libRecs.length&&selMode){selMode=false;sel.clear();$('selBtn').textContent='Select';$('selBar').classList.add('hide');$('tabs').classList.remove('hide')}
 $('selBtn').classList.toggle('hide',!libRecs.length);
-$('clearSaved').classList.toggle('hide',selMode||!libRecs.some(r=>r.saved));
+$('clearSaved').classList.toggle('hide',selMode||!freeable().length);$('clearSaved').textContent=freeLabel();
 if(!libRecs.length){const p=document.createElement('p');p.className='empty';p.textContent='No recordings yet. Open a workout and tap the red button to record.';box.append(p);return}
 for(const id of[...sel])if(!libRecs.some(r=>r.id===id))sel.delete(id);
 /* date → session → clips (newest date and session first) */
@@ -415,7 +471,7 @@ const all=recs.every(r=>sel.has(r.id));
 const sb=document.createElement('button');sb.textContent=all?'Unselect':'Select session';sb.onclick=()=>toggleSel(recs.map(r=>r.id),!all);act.append(sb);
 }else{
 const dl=document.createElement('button');dl.textContent=todo.length&&todo.length<recs.length?'Download rest':'Download all';dl.onclick=()=>saveRecs(todo.length?todo:recs);
-const del=document.createElement('button');twoTap(del,'Delete all',todo.length?'Not all downloaded. Delete '+recs.length+'?':'Delete '+recs.length+'?',()=>delRecs(recs));
+const del=document.createElement('button');const lost=recs.filter(r=>!r.saved&&onlyHere(r)).length;twoTap(del,'Delete all',lost?'Not all downloaded. Delete '+recs.length+'?':recs.some(r=>r.driveId)?'Delete '+recs.length+' from Drive too?':'Delete '+recs.length+'?',()=>delRecs(recs));
 act.append(dl,del);
 }
 hd.append(act);
@@ -426,7 +482,7 @@ const row=document.createElement('div');row.className='rec';
 const pt=document.createElement('button');pt.className='pt';pt.innerHTML=ICON.play;pt.setAttribute('aria-label','Play clip '+(i+1));
 const rm=document.createElement('span');rm.className='meta';
 const rb=document.createElement('b');rb.textContent='Clip '+(i+1)+' · '+timeStr(r.created);
-const rs=document.createElement('small');rs.textContent=dur(r.secs||0)+' · '+mb(r.size||r.blob.size)+(names.length>1&&r.workout?' · '+r.workout:'')+(r.saved?' · Downloaded':'');if(r.saved)rs.className='ok';
+const rs=document.createElement('small');rs.textContent=dur(r.secs||0)+' · '+mb(r.size||(r.blob&&r.blob.size)||0)+(names.length>1&&r.workout?' · '+r.workout:'')+clipState(r);rs.className=r.saved?'ok':(r.driveId?'cl':'');
 rm.append(rb,rs);
 if(selMode){
 const on=sel.has(r.id);
@@ -442,7 +498,7 @@ row.append(chk,pt,rm);
 pt.onclick=()=>openPlayer(r);
 const act=document.createElement('span');act.className='act';
 const dl=document.createElement('button');dl.innerHTML=ICON.dl;dl.setAttribute('aria-label',(r.saved?'Download again: clip ':'Download clip ')+(i+1));if(!r.saved)dl.className='save';dl.onclick=()=>saveRecs([r]);
-const del=document.createElement('button');del.setAttribute('aria-label','Delete clip '+(i+1));twoTap(del,ICON.trash,r.saved?'Delete?':'Not downloaded. Delete?',()=>delRecs([r]));
+const del=document.createElement('button');del.setAttribute('aria-label','Delete clip '+(i+1));twoTap(del,ICON.trash,r.driveId?'Delete from Drive too?':r.saved?'Delete?':'Not downloaded. Delete?',()=>delRecs([r]));
 act.append(dl,del);
 row.append(pt,rm,act);
 }
@@ -467,9 +523,226 @@ else renderList();
 window.scrollTo(0,0);
 }
 let playUrl=null,playRec=null;
-function openPlayer(r){playRec=r;playUrl=URL.createObjectURL(r.blob);$('pvid').src=playUrl;$('player').classList.remove('hide');history.pushState({v:'player'},'')}
+async function openPlayer(r){
+if(!r.blob){if(!hasTok()){toast('Reconnect Google Drive to play this clip');return}toast('Loading clip from Google Drive…');try{await recBlob(r)}catch{toast('Couldn’t load the clip. Try again.');return}}
+playRec=r;playUrl=URL.createObjectURL(r.blob);$('pvid').src=playUrl;$('player').classList.remove('hide');history.pushState({v:'player'},'')}
 function hidePlayer(){$('player').classList.add('hide');$('pvid').pause();$('pvid').removeAttribute('src');$('pvid').load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}
+
+/* ---------- Google Drive sync ----------
+   Sign in with Google; workouts are kept in "Gym Cam/workouts.json" and clips are uploaded to the "Gym Cam" folder
+   of the signed-in account's Drive. The drive.file permission only lets this app see files it created. */
+const GCID='686308174184-i9vu2td112sl6v6jcd6cjli7n9josvfi.apps.googleusercontent.com';
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+const DAPI='https://www.googleapis.com/drive/v3/files',UAPI='https://www.googleapis.com/upload/drive/v3/files';
+let gTok=store.get('gTok',null),gUser=store.get('gUser',null),gFolder=store.get('gFolder',null);
+let tokenClient=null,gsiP=null,autoUp=store.get('autoUp',true),expT;
+function cloudOn(){return !!(GCID&&gUser)}
+function hasTok(){return !!(gTok&&gTok.exp>Date.now())}
+function gsiLoad(){return gsiP||(gsiP=new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=res;sc.onerror=()=>{gsiP=null;rej(new Error('gsi'))};document.head.append(sc)}))}
+function initGsi(){
+if(!GCID||tokenClient)return;
+gsiLoad().then(()=>{tokenClient=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:SCOPE,callback:onTok,error_callback:e=>{acctBusy=false;acctUI();if(e&&e.type==='popup_failed_to_open')toast('Allow pop-ups for this site, then try again')}})}).catch(()=>{});
+}
+let acctBusy=false;
+/* Must run straight from a tap, so the Google window is allowed to open */
+function connect(){
+if(!tokenClient){toast('Google sign-in is still loading. Try again in a moment.');initGsi();return}
+acctBusy=true;acctUI();
+tokenClient.requestAccessToken(gUser?{prompt:'',login_hint:gUser.email}:{prompt:'select_account'});
+}
+function onTok(r){
+acctBusy=false;
+if(!r||r.error||!r.access_token){acctUI();if(r&&r.error&&r.error!=='access_denied')toast('Google sign-in didn’t finish. Try again.');return}
+if(window.google&&google.accounts.oauth2.hasGrantedAllScopes&&!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE)){toast('Gym Cam needs permission to save to Google Drive. Tick the box and try again.');acctUI();return}
+gTok={t:r.access_token,exp:Date.now()+((r.expires_in||3600)-120)*1000};store.set('gTok',gTok);
+afterConnect(true);
+}
+function tokExpired(){gTok=null;store.set('gTok',null);acctUI();upUI()}
+async function gapi(url,o={}){
+if(!hasTok()){tokExpired();throw new Error('auth')}
+o.headers=Object.assign({Authorization:'Bearer '+gTok.t},o.headers||{});
+const r=await fetch(url,o);
+if(r.status===401){tokExpired();throw new Error('auth')}
+if(!r.ok)throw new Error('http '+r.status);
+return r;
+}
+async function afterConnect(fresh){
+clearTimeout(expT);expT=setTimeout(()=>{tokExpired();toast('Google Drive disconnected after an hour. Tap Reconnect to keep syncing.')},Math.max(0,gTok.exp-Date.now()));
+try{
+const j=await (await gapi('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)')).json();
+const u={email:j.user.emailAddress,name:j.user.displayName||''};
+if(gUser&&gUser.email!==u.email){gFolder=null;store.set('gFolder',null);store.set('gWFile',null);store.set('wSynced',0);cloudRecs=[];for(const r of localRecs)if(r.driveId){delete r.driveId;DB.put(r).catch(()=>{})}}
+const first=!gUser;
+gUser=u;store.set('gUser',u);acctUI();
+await ensureFolder();
+await syncWorkouts();
+await loadCloud();
+if(fresh)toast(first?'Signed in. Your workouts and clips now sync with Google Drive.':'Google Drive reconnected');
+pumpUploads();
+}catch(e){acctUI();if(e.message!=='auth')toast('Couldn’t reach Google Drive. Check your connection.')}
+}
+function signOut(){
+try{if(gTok&&window.google)google.accounts.oauth2.revoke(gTok.t,()=>{})}catch{}
+clearTimeout(expT);
+gTok=null;gUser=null;gFolder=null;cloudRecs=[];
+for(const k of['gTok','gUser','gFolder','gWFile'])store.set(k,null);store.set('wSynced',0);
+mergeLib();libSummary();acctUI();upUI();renderList();if(!$('lib').classList.contains('hide'))renderLib();
+toast('Signed out. Everything on this device stays here.');
+}
+function q(x){return encodeURIComponent(x)}
+async function ensureFolder(){
+if(gFolder){try{const j=await (await gapi(DAPI+'/'+gFolder+'?fields=id,trashed')).json();if(!j.trashed)return gFolder}catch(e){if(e.message==='auth')throw e}}
+const j=await (await gapi(DAPI+'?q='+q("name='Gym Cam' and mimeType='application/vnd.google-apps.folder' and trashed=false")+'&fields=files(id)&orderBy=createdTime')).json();
+if(j.files&&j.files.length)gFolder=j.files[0].id;
+else gFolder=(await (await gapi(DAPI+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Gym Cam',mimeType:'application/vnd.google-apps.folder'})})).json()).id;
+store.set('gFolder',gFolder);store.set('gWFile',null);
+return gFolder;
+}
+/* Workouts: one small JSON file. The newest change wins; the first sync on a device adds its workouts to the list in Drive. */
+function saveList(){store.set('saved',saved);store.set('savedAt',Date.now());syncSoon()}
+let syncT,wBusy=false,wAgain=false;
+function syncSoon(){clearTimeout(syncT);if(hasTok()&&gFolder)syncT=setTimeout(()=>syncWorkouts().catch(()=>{}),800)}
+async function syncWorkouts(){
+if(!hasTok()||!gFolder)return;
+if(wBusy){wAgain=true;return}wBusy=true;
+try{
+let fid=store.get('gWFile',null);
+if(!fid){const j=await (await gapi(DAPI+'?q='+q("'"+gFolder+"' in parents and name='workouts.json' and trashed=false")+'&fields=files(id)&orderBy=modifiedTime desc')).json();fid=j.files&&j.files[0]?j.files[0].id:null}
+let remote=null;
+if(fid){try{remote=await (await gapi(DAPI+'/'+fid+'?alt=media')).json()}catch(e){if(e.message==='auth')throw e;if(/404/.test(e.message))fid=null}}
+const synced=store.get('wSynced',0),localAt=store.get('savedAt',0);
+const ok=remote&&Array.isArray(remote.items);
+let next=saved,push=false;
+const union=(a,b)=>{const m=a.slice();for(const x of b)if(!m.some(y=>y.url===x.url))m.push(x);return m};
+if(!ok){push=true}
+else if(!synced){next=union(remote.items,saved);push=next.length!==remote.items.length}
+else if(localAt>synced){next=remote.updated>synced?union(saved,remote.items):saved;push=true}
+else if(remote.updated!==synced){next=remote.items}
+next=next.filter(x=>x&&typeof x.url==='string'&&parse(x.url)).map(x=>({name:String(x.name||'Workout').slice(0,200),url:x.url,author:String(x.author||'').slice(0,100)}));
+const changed=JSON.stringify(next)!==JSON.stringify(saved);
+saved=next;store.set('saved',saved);
+let upd=ok?remote.updated:0;
+if(push){
+upd=Date.now();
+const body=JSON.stringify({v:1,updated:upd,items:saved});
+if(fid)await gapi(UAPI+'/'+fid+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body});
+else{
+const fd=new FormData();
+fd.append('metadata',new Blob([JSON.stringify({name:'workouts.json',parents:[gFolder],mimeType:'application/json'})],{type:'application/json'}));
+fd.append('file',new Blob([body],{type:'application/json'}));
+fid=(await (await gapi(UAPI+'?uploadType=multipart&fields=id',{method:'POST',body:fd})).json()).id;
+}
+}
+store.set('gWFile',fid);store.set('wSynced',upd);store.set('savedAt',upd);
+if(changed&&!$('home').classList.contains('hide'))renderList();
+}finally{wBusy=false;if(wAgain){wAgain=false;setTimeout(()=>syncWorkouts().catch(()=>{}),300)}}
+}
+/* Recordings in Drive */
+function cloudItem(f){
+const ap=f.appProperties||{},dl=store.get('dlIds',[]);
+return{id:'g'+f.id,driveId:f.id,cloud:true,name:f.name,size:+f.size||0,type:f.mimeType||'video/mp4',workout:f.description||'',session:ap.session||'',created:+ap.created||Date.parse(f.createdTime)||Date.now(),secs:+ap.secs||0,saved:dl.includes(f.id)};
+}
+async function loadCloud(){
+if(!hasTok()||!gFolder)return;
+let files=[],pt='';
+do{
+const j=await (await gapi(DAPI+'?q='+q("'"+gFolder+"' in parents and trashed=false and appProperties has { key='gymcam' and value='clip' }")+'&pageSize=1000&fields=nextPageToken,files(id,name,size,mimeType,description,appProperties,createdTime)'+(pt?'&pageToken='+q(pt):''))).json();
+files=files.concat(j.files||[]);pt=j.nextPageToken;
+}while(pt);
+const old=new Map(cloudRecs.map(c=>[c.driveId,c]));
+cloudRecs=files.map(f=>{const c=cloudItem(f),o=old.get(f.id);if(o&&o.blob)c.blob=o.blob;return c});
+/* a clip deleted on another device: keep the phone copy, but it's no longer in Drive */
+const ids=new Set(files.map(f=>f.id));
+for(const r of localRecs)if(r.driveId&&!ids.has(r.driveId)&&!(upNow===r)){delete r.driveId;r.noUpload=true;DB.put(r).catch(()=>{})}
+mergeLib();libSummary();upUI();if(!$('lib').classList.contains('hide'))renderLib();
+}
+let upNow=null,upPct=0,upForce=false,upFailAt=0,upRetryT;
+function waiting(){return localRecs.filter(r=>!r.driveId&&!r.noUpload)}
+function pumpUploads(force){
+if(force)upForce=true;
+if(upNow||!hasTok()||!gFolder||!(autoUp||upForce))return upUI();
+const next=waiting().sort((a,b)=>a.created-b.created)[0];
+if(!next){upForce=false;return upUI()}
+if(!force&&Date.now()-upFailAt<60000){clearTimeout(upRetryT);upRetryT=setTimeout(pumpUploads,60000);return upUI()}
+upNow=next;upPct=0;upUI();refreshRow();
+uploadClip(next,p=>{upPct=p;upUI();refreshRow()}).then(async f=>{
+if(!localRecs.includes(next)){gapi(DAPI+'/'+f.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'}).catch(()=>{});return}
+next.driveId=f.id;try{await DB.put(next)}catch{}
+if(!cloudRecs.some(c=>c.driveId===f.id))cloudRecs.push(cloudItem(f));
+upFailAt=0;
+}).catch(e=>{upFailAt=Date.now();if(e.message!=='auth'){clearTimeout(upRetryT);upRetryT=setTimeout(pumpUploads,60000)}}).finally(()=>{
+upNow=null;mergeLib();libSummary();upUI();if(!$('lib').classList.contains('hide'))renderLib();
+if(!upFailAt)setTimeout(pumpUploads,200);
+});
+}
+let rowT;function refreshRow(){clearTimeout(rowT);rowT=setTimeout(()=>{if(!$('lib').classList.contains('hide')&&!selMode)renderLib()},400)}
+async function uploadClip(r,onProg){
+await ensureFolder();
+const mt=(r.type||'video/mp4').split(';')[0];
+const meta={name:r.name,parents:[gFolder],mimeType:mt,description:String(r.workout||'').slice(0,500),appProperties:{gymcam:'clip',session:String(r.session||'').slice(0,40),created:String(r.created),secs:String(r.secs||0)}};
+const init=await gapi(UAPI+'?uploadType=resumable',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':mt,'X-Upload-Content-Length':String(r.blob.size)},body:JSON.stringify(meta)});
+const loc=init.headers.get('Location');if(!loc)throw new Error('no upload url');
+return new Promise((res,rej)=>{
+const x=new XMLHttpRequest();
+x.open('PUT',loc+(loc.includes('?')?'&':'?')+'fields=id,name,size,mimeType,description,appProperties,createdTime');
+x.setRequestHeader('Content-Type',mt);
+x.upload.onprogress=e=>{if(e.lengthComputable)onProg(Math.round(e.loaded/e.total*100))};
+x.onload=()=>{if(x.status>=200&&x.status<300){try{res(JSON.parse(x.responseText))}catch{rej(new Error('bad reply'))}}else{if(x.status===401)tokExpired();rej(new Error(x.status===401?'auth':'http '+x.status))}};
+x.onerror=()=>rej(new Error('network'));
+x.send(r.blob);
+});
+}
+function clipState(r){
+if(upNow===r)return' · Uploading '+upPct+'%';
+const p=[];
+if(r.cloud)p.push('In Google Drive');
+else if(r.driveId)p.push('On this phone and in Drive');
+else if(r.noUpload)p.push('Deleted from Drive, still on this phone');
+else if(cloudOn())p.push('Not uploaded yet');
+if(r.saved)p.push('Downloaded');
+return p.length?' · '+p.join(' · '):'';
+}
+function freeable(){return cloudOn()?localRecs.filter(r=>r.driveId&&upNow!==r):localRecs.filter(r=>r.saved)}
+function freeLabel(){return cloudOn()?'Free up space: remove phone copies of clips already in Google Drive':'Free up space: delete clips already downloaded'}
+const CLOUD='<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/></svg>';
+const CLOUD_OK='<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/><path d="M9.5 13.5l2 2 3.5-3.5"/></svg>';
+function acctUI(){
+for(const id of['acctHome','acctLib']){
+const box=$(id);box.textContent='';box.classList.toggle('hide',!GCID);box.classList.remove('on');
+if(!GCID)continue;
+const m=document.createElement('span');m.className='meta';const b=document.createElement('b'),sm=document.createElement('small');m.append(b,sm);
+const btn=document.createElement('button');
+let icon=CLOUD;
+if(!gUser){
+b.textContent='Sync across devices';sm.textContent='Keep your workouts and recordings in Google Drive, on every phone and laptop.';
+btn.className='gbtn';btn.textContent=acctBusy?'Opening Google…':'Sign in with Google';btn.disabled=acctBusy;btn.onclick=connect;
+}else if(hasTok()){
+icon=CLOUD_OK;box.classList.add('on');
+b.textContent='Synced with Google Drive';sm.textContent=gUser.email;
+btn.className='out';twoTap(btn,'Sign out','Sign out?',async()=>signOut());
+}else{
+b.textContent='Google Drive paused';sm.textContent=gUser.email+' · reconnect to sync';
+btn.className='gbtn';btn.textContent=acctBusy?'Opening Google…':'Reconnect';btn.disabled=acctBusy;btn.onclick=connect;
+}
+box.insertAdjacentHTML('afterbegin',icon);box.append(m,btn);
+}
+$('syncBtn').classList.toggle('hide',!saved.length||cloudOn());
+}
+function upUI(){
+const bar=$('upBar');bar.classList.toggle('hide',!cloudOn());
+if(!cloudOn())return;
+$('autoUp').checked=autoUp;
+const w=waiting().length;
+let t='';
+if(upNow)t='Uploading to Google Drive… '+upPct+'%'+(w>1?' · '+(w-1)+' more waiting':'');
+else if(!w)t='All clips are in Google Drive.';
+else if(!hasTok())t=w+' clip'+(w>1?'s':'')+' waiting. Reconnect to upload.';
+else if(upFailAt)t='Upload paused (no connection?). Retrying soon.';
+else t=w+' clip'+(w>1?'s':'')+' only on this phone.';
+$('upText').textContent=t;
+$('upNowBtn').classList.toggle('hide',!(w&&!upNow&&hasTok()));
+}
 
 /* ---------- YouTube ---------- */
 function parse(u){
@@ -509,7 +782,7 @@ return {title:'',author:''};
 /* ---------- Home ---------- */
 function renderList(){
 $('empty').classList.toggle('hide',saved.length>0);
-$('syncBtn').classList.toggle('hide',!saved.length);
+$('syncBtn').classList.toggle('hide',!saved.length||cloudOn());
 const box=$('list');box.textContent='';
 saved.forEach((s,i)=>{
 const row=document.createElement('div');row.className='row';
@@ -527,7 +800,7 @@ row.append(c,e);box.append(row);
 async function backfillAuthors(){
 let changed=false;
 for(const s of saved){if(!s.author){const m=await fetchMeta(s.url);if(m.author){s.author=m.author;changed=true}}}
-if(changed){store.set('saved',saved);if(!$('home').classList.contains('hide'))renderList()}
+if(changed){saveList();if(!$('home').classList.contains('hide'))renderList()}
 }
 
 /* Move the workout list to another browser with a link (no account needed) */
@@ -551,7 +824,7 @@ if(!Array.isArray(it))continue;const[name,url,author]=it;
 if(typeof url!=='string'||!parse(url)||saved.some(x=>x.url===url))continue;
 saved.push({name:String(name||'Workout').slice(0,200),url,author:String(author||'').slice(0,100)});added++;
 }
-store.set('saved',saved);
+saveList();
 toast(added?'Added '+added+' workout'+(added>1?'s':'')+' to this browser':'You already have all these workouts');
 }catch{toast('That link didn’t work. Make a new one and try again.')}
 history.replaceState({v:'home'},'',location.pathname+location.search);
@@ -602,13 +875,13 @@ $('save').disabled=false;
 const nm=$('name').value.trim()||m.title||('Workout '+(saved.length+1));
 const item={name:nm,url:u,author:m.author||''};
 if(editIdx>=0)saved[editIdx]=item;else saved.push(item);
-store.set('saved',saved);
+saveList();
 renderList();closeSheet();toast(editIdx>=0?'Updated':'Saved');
 }
 function removeItem(){
 if(editIdx<0)return;
 if(!delSure){delSure=true;$('del').classList.add('sure');$('del').textContent='Tap again to remove';setTimeout(resetDel,3000);return}
-saved.splice(editIdx,1);store.set('saved',saved);
+saved.splice(editIdx,1);saveList();
 renderList();closeSheet();toast('Removed');
 }
 /* swipe the drawer down to close */
@@ -727,7 +1000,7 @@ camUI();
 if(!uwId)findUltraWide().then(id=>{if(id){uwId=id;zoomUI()}});
 }
 /* Zoom: .5x switches to the back camera's real ultra-wide lens.
-The selfie camera has one lens and 1x is already its widest 9:16 view, so no zoom there. */
+   The selfie camera has one lens and 1x is already its widest 9:16 view, so no zoom there. */
 async function findUltraWide(){
 try{const ds=await navigator.mediaDevices.enumerateDevices();const d=ds.find(d=>d.kind==='videoinput'&&/ultra.?wide/i.test(d.label)&&!/front/i.test(d.label));return d?d.deviceId:''}catch{return ''}
 }
@@ -798,7 +1071,7 @@ for(const t of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','vide
 return '';
 }
 /* Always record a 9:16 portrait frame, exactly as the preview shows.
-A sideways camera (laptop) is cropped to the centre. */
+   A sideways camera (laptop) is cropped to the centre. */
 function recSource(){
 const{w,h}=srcDims(),ta=targetAspect();
 if(!w||!h||Math.abs(w/h-ta)<0.01||!HTMLCanvasElement.prototype.captureStream)return{s:stream,stop(){}};
@@ -852,7 +1125,7 @@ const ext=type.includes('mp4')?'mp4':'webm';
 const c={id:n,blob,type,secs,url:URL.createObjectURL(blob),name:'gym_'+stamp()+'_clip'+n+'.'+ext,saved:false,stored:false};
 clips.push(c);renderClips();
 const r={blob,type,secs,size:blob.size,name:c.name,created:Date.now(),workout:$('wTitle').textContent,session:'s'+sess,saved:false};
-pending=DB.add(r).then(id=>{r.id=id;c.dbId=id;c.rec=r;c.stored=true;libRecs.unshift(r);libSummary();renderClips();toast('Clip '+n+' recorded and kept in Recordings')})
+pending=DB.add(r).then(id=>{r.id=id;c.dbId=id;c.rec=r;c.stored=true;localRecs.unshift(r);mergeLib();libSummary();renderClips();pumpUploads();toast('Clip '+n+' recorded and kept in Recordings')})
 .catch(()=>toast('Clip '+n+' recorded, but couldn’t be kept in Recordings. Save it before you leave.'));
 }
 function renderClips(){
@@ -871,7 +1144,7 @@ const sv=document.createElement('button');
 sv.className=c.saved?'done':'save';sv.textContent=c.saved?'Downloaded':'Download';
 sv.onclick=()=>saveClips([c]);
 const del=document.createElement('button');del.textContent='Delete';
-del.onclick=()=>{if(!c.saved&&!del.dataset.sure){del.dataset.sure=1;del.textContent='Sure?';return}URL.revokeObjectURL(c.url);clips=clips.filter(x=>x!==c);if(c.dbId!=null){DB.del(c.dbId).catch(()=>{});libRecs=libRecs.filter(r=>r.id!==c.dbId);libSummary()}renderClips()};
+del.onclick=()=>{if(!c.saved&&!del.dataset.sure){del.dataset.sure=1;del.textContent='Sure?';return}if(c.rec){if(upNow===c.rec){toast('This clip is uploading. Try again in a moment.');return}delRecs([c.rec]);return}URL.revokeObjectURL(c.url);clips=clips.filter(x=>x!==c);renderClips()};
 row.append(lab,sv,del);box.append(row);
 });
 }
@@ -924,9 +1197,10 @@ $('selAll').onclick=()=>toggleSel(libRecs.map(r=>r.id),!(sel.size&&sel.size===li
 $('selDl').onclick=async()=>{const recs=selRecs();if(!recs.length)return;await saveRecs(recs);if(recs.every(r=>r.saved)){toast(recs.length+' clip'+(recs.length>1?'s':'')+' downloaded');setSelMode(false)}};
 $('pClose').onclick=()=>{if(history.state&&history.state.v==='player')history.back();else hidePlayer()};
 $('pSave').onclick=()=>{if(playRec)saveRecs([playRec])};
-$('clearSaved').onclick=async()=>{const b=$('clearSaved');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete '+libRecs.filter(r=>r.saved).length+' downloaded clips';setTimeout(()=>{delete b.dataset.sure;b.textContent='Free up space: delete clips already downloaded'},4000);return}
-delete b.dataset.sure;b.textContent='Free up space: delete clips already downloaded';
-await delRecs(libRecs.filter(r=>r.saved))};
+$('clearSaved').onclick=async()=>{const b=$('clearSaved'),list=freeable();if(!list.length)return;
+if(!b.dataset.sure){b.dataset.sure=1;b.textContent=cloudOn()?'Tap again: remove '+list.length+' phone copies (they stay in Google Drive)':'Tap again to delete '+list.length+' downloaded clips';setTimeout(()=>{delete b.dataset.sure;b.textContent=freeLabel()},4000);return}
+delete b.dataset.sure;
+await delRecs(list,{localOnly:cloudOn()})};
 $('cClose').onclick=closeClips;
 /* Keyboard on a laptop: Space plays or pauses, R records */
 document.addEventListener('keydown',e=>{
@@ -942,7 +1216,12 @@ history.replaceState({v:'home'},'');
 importFromLink();
 addEventListener('hashchange',()=>{if(/^#w=/.test(location.hash)){importFromLink();renderList()}});
 $('camIcon').innerHTML=ICON.cam;$('hidIcon').innerHTML=ICON.eyeOff;
-showTab('home');camUI();ppUI();backfillAuthors();loadLib();
+$('upNowBtn').onclick=()=>pumpUploads(true);
+$('autoUp').onchange=e=>{autoUp=e.target.checked;store.set('autoUp',autoUp);if(autoUp)pumpUploads();upUI()};
+let lastPull=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&hasTok()&&gFolder&&Date.now()-lastPull>20000){lastPull=Date.now();syncWorkouts().then(loadCloud).then(()=>pumpUploads()).catch(()=>{})}});
+showTab('home');camUI();ppUI();backfillAuthors();acctUI();
+loadLib().then(()=>{upUI();if(GCID){initGsi();if(hasTok()&&gUser){lastPull=Date.now();afterConnect(false)}}});
 }
 </script>
 </body>
