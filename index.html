@@ -76,11 +76,12 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .cpanel{flex:1}
 .media{position:relative;background:#000;overflow:hidden}
 .vpanel .media{aspect-ratio:16/9}
-.cpanel .media{flex:1;min-height:160px}
+.camwrap{flex:1;min-height:200px;position:relative}
+.media.cam{position:absolute;top:8px;bottom:4px;left:50%;transform:translateX(-50%);aspect-ratio:9/16;max-width:calc(100% - 16px);border-radius:16px}
 .media iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-#pv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#pv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #pv.mirror{transform:scaleX(-1)}
-.over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:var(--mute);font-size:14px}
+.over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;text-align:center;color:var(--mute);font-size:14px}
 .over svg{width:30px;height:30px}
 #camOn{background:#f1f1f1;color:#0f0f0f;font-weight:600}
 #recTime{position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:8px;background:#000a;color:#fff;font-weight:600;font-variant-numeric:tabular-nums;padding:6px 12px;border-radius:999px;font-size:15px}
@@ -112,10 +113,10 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 #saveAll{width:100%;margin-top:6px}
 /* Side by side: laptop, tablet, or phone turned sideways */
 @media (min-width:820px),(orientation:landscape) and (max-height:600px){
-.stage{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:0 16px 16px}
+.stage{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;padding:0 16px 16px}
 .panel{background:var(--panel);border-radius:18px;overflow:hidden}
 .vpanel .media{aspect-ratio:auto;flex:1;min-height:0}
-.cpanel .media{min-height:0}
+.camwrap{min-height:0}
 .round{background:var(--panel2)}
 }
 @media (orientation:landscape) and (max-height:600px){
@@ -207,12 +208,12 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 </div>
 </div>
 <div class="panel cpanel">
-<div class="media">
+<div class="camwrap"><div class="media cam">
 <video id="pv" playsinline muted autoplay class="hide"></video>
 <div id="camOff" class="over"><span id="camIcon"></span><span id="camMsg">Starting camera…</span><button id="camOn">Turn on camera</button></div>
 <div id="camHidden" class="over hide"><span id="hidIcon"></span><span>Preview hidden. Recording still works.</span></div>
 <div id="recTime" class="hide"><i></i><span id="recClock">0:00</span></div>
-</div>
+</div></div>
 <div class="bar">
 <div class="l"><button id="eye" class="round" aria-label="Hide preview"></button></div>
 <button id="rec" aria-label="Start recording" disabled><i></i></button>
@@ -601,15 +602,34 @@ if(!window.MediaRecorder)return null;
 for(const t of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])if(MediaRecorder.isTypeSupported(t))return t;
 return '';
 }
+/* Always record a 9:16 portrait frame. Phones held upright already give one;
+   a sideways camera (laptop) is cropped to the centre, exactly as the preview shows. */
+function recSource(){
+const tr=stream.getVideoTracks()[0],st=tr.getSettings?tr.getSettings():{};
+const w=st.width||$('pv').videoWidth,h=st.height||$('pv').videoHeight;
+if(!w||!h||h>=w||!HTMLCanvasElement.prototype.captureStream)return{s:stream,stop(){}};
+const sw=Math.round(h*9/16),sx=Math.round((w-sw)/2);
+const H=Math.min(h,1920),W=Math.round(H*9/32)*2;
+const c=document.createElement('canvas');c.width=W;c.height=H;
+const g=c.getContext('2d');
+const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=stream;v.play().catch(()=>{});
+let on=true;
+const draw=()=>{if(!on)return;if(v.readyState>=2)g.drawImage(v,sx,0,sw,h,0,0,W,H);setTimeout(draw,1000/30)};
+draw();
+const cs=c.captureStream(30);
+return{s:cs,stop(){on=false;cs.getTracks().forEach(t=>t.stop());v.srcObject=null}};
+}
 function startRec(){
 if(!stream){toast('Turn the camera on first');return}
 const type=pickType();
 if(type===null){toast('Recording isn’t supported in this browser');return}
 chunks=[];
 let r;
-try{r=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:8000000}:{})}catch{try{r=new MediaRecorder(stream)}catch{toast('Recording isn’t supported here');return}}
+const src=recSource();
+try{r=new MediaRecorder(src.s,type?{mimeType:type,videoBitsPerSecond:8000000}:{})}catch{try{r=new MediaRecorder(src.s)}catch{src.stop();toast('Recording isn’t supported here');return}}
 r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
 r.onstop=()=>{
+src.stop();
 const mt=(r.mimeType||type||'video/mp4');
 const secs=Math.round((Date.now()-t0)/1000);
 if(chunks.length)addClip(new Blob(chunks,{type:mt}),mt,secs);
